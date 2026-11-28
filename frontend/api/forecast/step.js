@@ -93,7 +93,7 @@ export default async function handler(request, response) {
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.1,
+            temperature: 1.0,
             maxOutputTokens: 256,
             responseMimeType: "application/json",
             responseSchema: FORECAST_STEP_SCHEMA,
