@@ -45,6 +45,7 @@ function makeRequest(overrides = {}) {
 test("allows only the configured Gemini Flash model IDs", () => {
   assert.deepEqual(FORECAST_MODELS, ["gemini-3.8-flash", "gemini-3.6-flash"]);
   assert.equal(validateForecastStepRequest(makeRequest()).model, "gemini-3.8-flash");
+  assert.equal(validateForecastStepRequest(makeRequest({ model: undefined })).model, null);
   assert.throws(() => validateForecastStepRequest(makeRequest({ model: "other-model" })), /MODEL_NOT_ALLOWED/);
 });
 
@@ -54,6 +55,7 @@ test("validates the exact single-step target and bounded horizon", () => {
   assert.throws(() => validateForecastStepRequest(makeRequest({ step: 4, horizon: 3 })), /INVALID_HORIZON/);
   assert.throws(() => validateForecastStepRequest(makeRequest({ horizon: 13 })), /INVALID_HORIZON/);
   assert.throws(() => validateForecastStepRequest(makeRequest({ target_timestamp: "tomorrow" })), /INVALID_TARGET_TIMESTAMP/);
+  assert.throws(() => validateForecastStepRequest(makeRequest({ target_timestamp: "2026-01-01T03:00:00" })), /INVALID_TARGET_TIMESTAMP/);
 });
 
 test("rejects empty, oversized, or malformed market context", () => {
