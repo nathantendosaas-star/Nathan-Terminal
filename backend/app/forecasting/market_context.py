@@ -43,6 +43,7 @@ class MarketContext(BaseModel):
     last_closed_candle_at: str
     candles: tuple[dict[str, Any], ...]
     data_quality: dict[str, Any]
+    freshness: dict[str, Any]
     missing_intervals: tuple[str, ...]
     snapshot_hash: str
     serialized_bytes: int
@@ -146,16 +147,30 @@ def _features(candles: tuple[CanonicalCandle, ...]) -> list[dict[str, Any]]:
 class MarketContextEncoder:
     """Encode one instrument/timeframe snapshot into bounded deterministic context."""
 
-    def __init__(self, *, lookback: int = DEFAULT_LOOKBACK, max_payload_bytes: int = DEFAULT_PAYLOAD_BYTES):
+    def __init__(
+        self, *, lookback: int = DEFAULT_LOOKBACK,
+        max_payload_bytes: int = DEFAULT_PAYLOAD_BYTES,
+        max_staleness_seconds: float | None = None,
+    ):
         if not MIN_LOOKBACK <= lookback <= MAX_LOOKBACK:
             raise ValueError(f"lookback must be between {MIN_LOOKBACK} and {MAX_LOOKBACK}.")
         if max_payload_bytes < 1024:
             raise ValueError("max_payload_bytes must be at least 1024.")
+        if max_staleness_seconds is not None and max_staleness_seconds < 0:
+            raise ValueError("max_staleness_seconds cannot be negative.")
         self.lookback = lookback
         self.max_payload_bytes = max_payload_bytes
+        self.max_staleness_seconds = max_staleness_seconds
 
     def encode(self, records: list[CanonicalCandle | dict[str, Any]]) -> MarketContext:
-        snapshot = validate_candle_snapshot(records)
+        snapshot = validate_candle_snapshot(
+            records,
+            max_staleness=(
+                __import__("datetime").timedelta(seconds=self.max_staleness_seconds)
+                if self.max_staleness_seconds is not None else None
+            ),
+            as_of=max(c.received_at for c in records) if records else None,
+        )
         selected = snapshot.candles[-self.lookback:]
         selected_snapshot = snapshot.model_copy(update={
             "candles": selected,
@@ -189,6 +204,22 @@ class MarketContextEncoder:
                 "has_missing_intervals": bool(snapshot.missing_intervals),
                 "volume_available_count": sum(c.volume is not None for c in selected),
                 "amount_available_count": sum(c.amount is not None for c in selected),
+            },
+            "freshness": {
+                "measured_at": selected_snapshot.snapshot_created_at.isoformat(),
+                "latest_candle_end": selected[-1].interval_end.isoformat(),
+                "age_seconds_at_receive": max(
+                    0.0,
+                    (selected_snapshot.snapshot_created_at - selected[-1].interval_end).total_seconds(),
+                ),
+                "staleness_limit_seconds": self.max_staleness_seconds,
+                "status": (
+                    "unassessed" if self.max_staleness_seconds is None
+                    else "fresh" if (
+                        selected_snapshot.snapshot_created_at - selected[-1].interval_end
+                    ).total_seconds() <= self.max_staleness_seconds
+                    else "stale"
+                ),
             },
             "missing_intervals": [item.isoformat() for item in snapshot.missing_intervals],
             "snapshot_hash": snapshot_hash,
