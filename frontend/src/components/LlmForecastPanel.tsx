@@ -188,7 +188,7 @@ export default function LlmForecastPanel({
         </div>
       )}
 
-      {result && result.predicted_candles.length > 0 && historicalSeries.length > 0 && (
+      {result && result.job.symbol === symbol && result.job.provider === provider && result.job.timeframe === timeframe && result.predicted_candles.length > 0 && historicalSeries.length > 0 && (
         <>
           <div className="chart-foot">
             <span>OBSERVED HISTORY <i className="legend-dot" /></span>
