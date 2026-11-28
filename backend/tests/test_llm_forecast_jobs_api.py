@@ -11,7 +11,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.forecasting.jobs_router import _fetch_candles
+from app.forecasting.jobs_router import _BACKGROUND_TASKS, _fetch_candles, _schedule_runner
 
 
 def _raw_candles(count: int = 40):
@@ -53,6 +53,20 @@ class LlmForecastJobsApiTests(unittest.TestCase):
         self.schema_patch.stop()
         with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
             conn.execute('DROP SCHEMA IF EXISTS "' + self.schema + '" CASCADE')
+
+    def test_background_scheduler_creates_task_on_event_loop(self):
+        async def exercise():
+            runner = type("Runner", (), {})()
+            runner.run_job = AsyncMock(return_value=None)
+            before = set(_BACKGROUND_TASKS)
+            await _schedule_runner(runner, "job-schedule-test")
+            created_tasks = _BACKGROUND_TASKS - before
+            self.assertEqual(len(created_tasks), 1)
+            await asyncio.gather(*created_tasks)
+            runner.run_job.assert_awaited_once_with("job-schedule-test")
+
+        import asyncio
+        asyncio.run(exercise())
 
     def test_fetch_candles_accepts_provider_adapter_list_return(self):
         async def exercise():
