@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from datetime import timedelta
 from statistics import median, pstdev
 from typing import Any
 
@@ -166,7 +167,7 @@ class MarketContextEncoder:
         snapshot = validate_candle_snapshot(
             records,
             max_staleness=(
-                __import__("datetime").timedelta(seconds=self.max_staleness_seconds)
+                timedelta(seconds=self.max_staleness_seconds)
                 if self.max_staleness_seconds is not None else None
             ),
             as_of=max(c.received_at for c in records) if records else None,
