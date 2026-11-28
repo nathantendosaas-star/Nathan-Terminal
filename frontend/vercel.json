@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/forecast/step.js": {
+      "maxDuration": 60
+    }
+  }
+}
