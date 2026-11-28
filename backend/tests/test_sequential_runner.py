@@ -55,7 +55,7 @@ def _sample_context():
                 received_at=end + timedelta(seconds=1),
             )
         )
-    return MarketContextEncoder().encode(candles, lookback=5, now=origin + timedelta(seconds=5))
+    return MarketContextEncoder(lookback=5).encode(candles)
 
 
 class _FakeForecaster(GeminiForecaster):
