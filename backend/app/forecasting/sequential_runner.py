@@ -222,6 +222,7 @@ class SequentialForecastRunner:
             worker_id=active_worker,
             lease_seconds=self.limits.lease_seconds,
             now=now,
+            expected_worker_id=active_worker,
         )
         if claimed is None:
             existing = self.repository.get_job(job_id)
@@ -250,6 +251,7 @@ class SequentialForecastRunner:
                     error_code=None,
                     terminal_reason="USER_CANCELLED",
                     now=now,
+                    expected_worker_id=active_worker,
                 )
 
             if parse_utc(current_job.expires_at) <= now:
@@ -260,6 +262,7 @@ class SequentialForecastRunner:
                     error_code="JOB_EXPIRED",
                     terminal_reason="Job deadline elapsed.",
                     now=now,
+                    expected_worker_id=active_worker,
                 )
 
             if current_job.total_tokens >= self.limits.max_tokens_per_job:
@@ -270,6 +273,7 @@ class SequentialForecastRunner:
                     error_code="JOB_TOKEN_BUDGET_EXCEEDED",
                     terminal_reason="Per-job token ceiling reached.",
                     now=now,
+                    expected_worker_id=active_worker,
                 )
 
             daily_tokens, daily_cost = self.repository.get_daily_usage(day_utc=now)
@@ -281,6 +285,7 @@ class SequentialForecastRunner:
                     error_code="DAILY_BUDGET_EXCEEDED",
                     terminal_reason="Daily forecast budget cap reached.",
                     now=now,
+                    expected_worker_id=active_worker,
                 )
 
             persisted_steps = self.repository.list_steps(job_id)
@@ -292,6 +297,7 @@ class SequentialForecastRunner:
                     error_code=None,
                     terminal_reason="HORIZON_COMPLETE",
                     now=now,
+                    expected_worker_id=active_worker,
                 )
 
             prior_payload = [_step_record_to_prior_payload(s) for s in persisted_steps]
@@ -302,6 +308,7 @@ class SequentialForecastRunner:
                 worker_id=active_worker,
                 lease_seconds=self.limits.lease_seconds,
                 now=now,
+                expected_worker_id=active_worker,
             )
 
             step_result, failure_code = await self._execute_step_with_retries(
@@ -313,13 +320,19 @@ class SequentialForecastRunner:
                 prior_payload=prior_payload,
             )
             if step_result is None:
-                status = "PARTIAL" if len(persisted_steps) > 0 else "FAILED"
+                cancelled = failure_code == "USER_CANCELLED"
+                status = (
+                    "PARTIAL" if len(persisted_steps) > 0 else "CANCELLED"
+                ) if cancelled else (
+                    "PARTIAL" if len(persisted_steps) > 0 else "FAILED"
+                )
                 return self.repository.finalize_job(
                     job_id,
                     status=status,
-                    error_code=failure_code or "FORECAST_STEP_FAILED",
-                    terminal_reason=f"Stopped at step {next_step_index}.",
+                    error_code=None if cancelled else (failure_code or "FORECAST_STEP_FAILED"),
+                    terminal_reason="USER_CANCELLED" if cancelled else f"Stopped at step {next_step_index}.",
                     now=self._now_fn(),
+                    expected_worker_id=active_worker,
                 )
 
             try:
@@ -348,6 +361,7 @@ class SequentialForecastRunner:
                     request_id=step_result.request_id,
                     latency_ms=step_result.latency_ms,
                     now=self._now_fn(),
+                    expected_worker_id=active_worker,
                 )
                 status = "PARTIAL" if len(persisted_steps) > 0 else "FAILED"
                 return self.repository.finalize_job(
@@ -356,6 +370,7 @@ class SequentialForecastRunner:
                     error_code="INVALID_CANDLE_INVARIANTS",
                     terminal_reason=f"Candidate failed OHLC validation at step {next_step_index}.",
                     now=self._now_fn(),
+                    expected_worker_id=active_worker,
                 )
 
             step_cost = estimate_step_cost_usd(step_result.model, step_result.usage)
@@ -372,6 +387,7 @@ class SequentialForecastRunner:
                 estimated_cost_usd=step_cost,
                 lease_seconds=self.limits.lease_seconds,
                 now=self._now_fn(),
+                expected_worker_id=active_worker,
             )
 
     async def _execute_step_with_retries(
