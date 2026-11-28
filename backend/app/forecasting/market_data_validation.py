@@ -35,6 +35,25 @@ def parse_utc(value: datetime | str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+
+def _is_aligned(start: datetime, timeframe: str) -> bool:
+    if timeframe.endswith("m"):
+        minutes = int(timeframe[:-1])
+        return start.second == 0 and start.microsecond == 0 and start.minute % minutes == 0
+    if timeframe.endswith("h"):
+        hours = int(timeframe[:-1])
+        return start.minute == 0 and start.second == 0 and start.microsecond == 0 and start.hour % hours == 0
+    if timeframe == "1d":
+        return start.hour == start.minute == start.second == start.microsecond == 0
+    if timeframe == "3d":
+        epoch_day = (start.date() - datetime(1970, 1, 1, tzinfo=timezone.utc).date()).days
+        return epoch_day % 3 == 0 and start.hour == start.minute == start.second == start.microsecond == 0
+    if timeframe == "1w":
+        return start.weekday() == 0 and start.hour == start.minute == start.second == start.microsecond == 0
+    if timeframe == "1M":
+        return start.day == 1 and start.hour == start.minute == start.second == start.microsecond == 0
+    return False
+
 def interval_duration(timeframe: str, start: datetime | None = None) -> timedelta:
     if timeframe in _INTERVALS:
         return _INTERVALS[timeframe]
@@ -113,6 +132,8 @@ class CanonicalCandle(BaseModel):
             raise ValueError("source_timestamp cannot precede interval_start.")
         if self.received_at < self.interval_start:
             raise ValueError("received_at cannot precede interval_start.")
+        if not _is_aligned(self.interval_start, self.timeframe):
+            raise ValueError("interval_start is not aligned to the declared timeframe schedule.")
         expected_end = self.interval_start + interval_duration(self.timeframe, self.interval_start)
         if self.interval_end != expected_end:
             raise ValueError("interval_end does not match the declared timeframe.")
