@@ -11,6 +11,7 @@ from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.forecasting.router import router as forecasting_router
+from app.forecasting.jobs_router import router as llm_forecast_jobs_router
 from app.analysis.router import router as analysis_router
 from app.trading.router import router as trading_router
 from app.monitoring.router import router as monitoring_router
@@ -22,6 +23,7 @@ from app.push.router import router as push_router
 
 app = FastAPI(title="Nathan Terminal API", version="0.4.0", description="Personal market intelligence and decision-support API.")
 app.include_router(forecasting_router)
+app.include_router(llm_forecast_jobs_router)
 app.include_router(analysis_router)
 app.include_router(trading_router)
 app.include_router(monitoring_router)
