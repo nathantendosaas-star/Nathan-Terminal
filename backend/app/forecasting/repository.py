@@ -725,13 +725,19 @@ class ForecastJobRepository:
         error_code: str | None = None,
         terminal_reason: str | None = None,
         now: datetime | None = None,
+        expected_worker_id: str | None = None,
     ) -> ForecastJobRecord:
         if status not in TERMINAL_JOB_STATUSES:
             raise ValueError(f"Invalid terminal job status: {status}")
         now_iso = _iso(now or _utc_now())
         with self._connect() as conn:
-            conn.execute(
-                """
+            where_clause = "WHERE id = ?"
+            params: list[Any] = [status, error_code, terminal_reason, now_iso, now_iso, job_id]
+            if expected_worker_id is not None:
+                where_clause += " AND status = 'RUNNING' AND lease_owner = ?"
+                params.append(expected_worker_id)
+            cur = conn.execute(
+                f"""
                 UPDATE llm_forecast_jobs
                 SET status = ?,
                     error_code = ?,
@@ -740,10 +746,12 @@ class ForecastJobRepository:
                     lease_expires_at = NULL,
                     completed_at = COALESCE(completed_at, ?),
                     updated_at = ?
-                WHERE id = ?
+                {where_clause}
                 """,
-                (status, error_code, terminal_reason, now_iso, now_iso, job_id),
+                tuple(params),
             )
+            if expected_worker_id is not None and cur.rowcount == 0:
+                raise RuntimeError("Worker no longer holds the active lease for this forecast job.")
             row = conn.execute(
                 "SELECT * FROM llm_forecast_jobs WHERE id = ?",
                 (job_id,),
