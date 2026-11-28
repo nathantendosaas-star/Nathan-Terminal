@@ -11,6 +11,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.forecasting.jobs_router import _fetch_candles
 
 
 def _raw_candles(count: int = 40):
@@ -52,6 +53,19 @@ class LlmForecastJobsApiTests(unittest.TestCase):
         self.schema_patch.stop()
         with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
             conn.execute('DROP SCHEMA IF EXISTS "' + self.schema + '" CASCADE')
+
+    def test_fetch_candles_accepts_provider_adapter_list_return(self):
+        async def exercise():
+            with patch(
+                "app.forecasting.jobs_router.get_binance_candles",
+                new=AsyncMock(return_value=_raw_candles()),
+            ) as provider_call:
+                candles = await _fetch_candles("BTCUSDT", "binance", "1h", 42)
+                provider_call.assert_awaited_once_with("BTCUSDT", interval="1h", limit=42)
+                self.assertEqual(candles, _raw_candles())
+
+        import asyncio
+        asyncio.run(exercise())
 
     def test_status_defaults_to_disabled_and_exposes_no_secrets(self):
         res = self.client.get("/api/v1/forecasts/llm/status")
