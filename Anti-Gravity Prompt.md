@@ -60,8 +60,8 @@ These rules override any default agent behaviour, IDE automation, repository ins
 3. **NEVER enable auto-merge.** Never set a PR to merge automatically after checks pass.
 4. **Open PRs only.** Your final deliverable for a milestone is a GitHub PR with its changes, tests, CI results and clear review notes.
 5. **One milestone = one PR.** Do not combine M4, M5, M6 or M7 into a single PR.
-6. **Do not start a dependent milestone on top of an unmerged PR as if its code were already in main.** The user must review and merge each milestone before the next dependent milestone starts. If the user has not merged the previous PR, stop and report the dependency.
-7. After opening a PR, wait. Do not merge it, close it, or continue to the next dependent milestone unless the user explicitly directs you to proceed and the dependency is actually merged.
+6. **You MUST prepare every remaining milestone PR in one continuous implementation sequence.** Do not wait for the user to merge an earlier PR before starting the next milestone. Because milestones depend on each other, use a **stacked-PR workflow**: M4 branch is based on latest `main`; M5 branch is based on M4's branch; M6 branch is based on M5's branch; M7 branch is based on M6's branch. Each PR must target its immediate predecessor branch (M4 → `main`, M5 → M4 branch, M6 → M5 branch, M7 → M6 branch) so each PR diff contains only that milestone's changes. Keep all milestone branches and PRs open. Do not push later milestone work directly into an earlier milestone branch.
+7. **After opening each PR, continue to the next milestone** in dependency order without waiting for user review or merge. Open one separate PR per remaining milestone and leave every PR open for the user to review. Never merge, close, or enable auto-merge.
 8. If checks fail, diagnose and fix them on that same milestone branch, push the correction, and wait for CI to rerun. Do not conceal failures or mark a failing PR ready.
 9. Do not rewrite history or force-push unless absolutely necessary and explicitly explained; prefer normal corrective commits.
 10. Never modify repository settings, branch protections, secrets, billing, production environment variables, deployment configuration or external services unless the user separately authorizes that exact action.
@@ -286,7 +286,7 @@ Open one PR titled similar to **M4: Add durable sequential forecast runner and p
 
 **Reference:** [M5] in `Kronos-llm_implementation.md`; frontend chart and API files listed above.
 
-Only start after M4 is merged.
+Implement after M4's code is available on its stacked base branch. Do not wait for M4 to be merged into `main`; M5's PR must target the M4 branch and contain only M5's incremental diff.
 
 ### Backend API
 
@@ -349,7 +349,7 @@ Authenticated staging flow works end-to-end, including refresh recovery, with no
 
 **Reference:** [M6] in `Kronos-llm_implementation.md`.
 
-Only start after M5 is merged.
+Implement after M5's code is available on its stacked base branch. Do not wait for M5 to be merged into `main`; M6's PR must target the M5 branch and contain only M6's incremental diff.
 
 ### Evaluation principles
 
@@ -407,7 +407,7 @@ A reproducible chronological walk-forward report exists, compares all required b
 
 **Reference:** [M7] in `Kronos-llm_implementation.md`.
 
-Only start after M6 is merged and the evaluation report supports proceeding. M7 is not permission to turn on the feature automatically.
+Implement after M6's code is available on its stacked base branch. Do not wait for M6 to be merged into `main`; M7's PR must target the M6 branch and contain only M7's incremental diff. The M6 evaluation report must still be produced and reviewed as part of the release decision. M7 is not permission to turn on the feature automatically.
 
 ### Release controls
 
@@ -487,7 +487,7 @@ The user explicitly wants end-to-end validation beyond CI. For the PWA/API miles
 17. Do not change unrelated Gemini Analyst, risk, journal, session, monitoring, authentication or market-data functionality.
 18. Do not add a new dependency or external service without demonstrating need, security implications and runtime/cost impact.
 19. Do not store secrets in code, docs, test fixtures, issue comments or PR descriptions.
-20. One milestone per PR. The user reviews and merges.
+20. One milestone per PR. Stack dependent PRs so all remaining milestone PRs can be open simultaneously. The user reviews and merges them in dependency order.
 
 ---
 
@@ -513,19 +513,25 @@ Use a clear milestone label and link the relevant source documents in the PR bod
 
 ---
 
-## 12. How to proceed — stop points
+## 12. How to proceed — open every remaining milestone PR
 
 Follow this sequence exactly:
 
-1. **Orientation and M3 gate audit.** Inspect current main, PR #26, deployment health and the real-smoke-test status. Do not make paid calls.
-2. If M3's live smoke gate is still unapproved/unverified, stop and report the blocker. Do not implement M4.
-3. Once M3 gate is explicitly satisfied, implement **M4 only**, run tests/CI, open its PR, and stop. Do not merge.
-4. Wait for the user to review and merge M4. Only then implement M5 as a separate PR.
-5. Wait for the user to review and merge M5. Only then implement M6 as a separate PR.
-6. Wait for the user to review and merge M6. Only then implement M7 as a separate PR.
-7. After opening each PR, give the user its number/link, branch, summary, test/CI status, exit-gate status and any manual action needed.
-8. Never interpret “continue”, “next”, or a passing CI run as permission to merge.
-9. If the user explicitly asks you to continue while a prerequisite PR is unmerged, explain the dependency and wait. Do not stack dependent milestone PRs unless the user specifically approves a stacked-PR workflow.
+1. **Orientation and M3 gate audit.** Inspect current `main`, PR #26, deployment health and the real-smoke-test status. Do not make paid calls or reveal secrets.
+2. The M3 live Gemini smoke test remains a separate release gate. **Do not make a real Gemini call without explicit user approval and an approved cost ceiling.** However, its unverified status does not prevent implementation and review of the remaining code milestones using mocks only. Clearly mark the M3 live-call gate as NOT RUN / BLOCKED in the relevant PRs and do not claim production readiness or enable the feature.
+3. Implement **M4**, run tests/CI, and open its PR against `main`.
+4. Without waiting for M4 to be merged, implement **M5** on a branch based on the M4 branch. Open its PR targeting the M4 branch.
+5. Without waiting for M5 to be merged, implement **M6** on a branch based on the M5 branch. Open its PR targeting the M5 branch.
+6. Without waiting for M6 to be merged, implement **M7** on a branch based on the M6 branch. Open its PR targeting the M6 branch.
+7. **Leave all four PRs open simultaneously** for the user to review. Do not merge, close, auto-merge, or delete their branches. Do not push any changes directly to `main`.
+8. Preserve one milestone per PR. Each stacked PR must show only its own milestone's diff by using the immediate predecessor branch as its base. Do not flatten all changes into one PR.
+9. If a milestone has a genuine technical blocker that prevents safe implementation, do not fake completion. Open the PR only if it contains a useful, reviewable partial implementation; clearly label unmet requirements and dependencies. Otherwise report the blocker and continue with later milestones only if their code can be implemented safely on the appropriate stacked branch without pretending the blocked functionality exists.
+10. After all possible PRs are opened, give the user a consolidated list with each PR number, URL, branch, base branch, milestone summary, CI status, E2E status, exit-gate status and any outstanding blocker.
+11. Never interpret “continue”, “next”, or passing CI as permission to merge. The user alone reviews and merges each PR in order.
+
+### Stacked PR maintenance after review
+
+When the user merges a milestone PR, update the next PR's base branch to `main` (or the new merged base) and verify its diff still contains only its own milestone. Rebase/retarget subsequent stacked PRs in dependency order only as needed, preserving commits and review history. Do not merge anything yourself.
 
 ### Final instruction
 
