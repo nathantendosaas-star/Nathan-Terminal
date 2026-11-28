@@ -308,7 +308,6 @@ class SequentialForecastRunner:
                 worker_id=active_worker,
                 lease_seconds=self.limits.lease_seconds,
                 now=now,
-                expected_worker_id=active_worker,
             )
 
             step_result, failure_code = await self._execute_step_with_retries(
@@ -361,7 +360,6 @@ class SequentialForecastRunner:
                     request_id=step_result.request_id,
                     latency_ms=step_result.latency_ms,
                     now=self._now_fn(),
-                    expected_worker_id=active_worker,
                 )
                 status = "PARTIAL" if len(persisted_steps) > 0 else "FAILED"
                 return self.repository.finalize_job(
@@ -387,7 +385,6 @@ class SequentialForecastRunner:
                 estimated_cost_usd=step_cost,
                 lease_seconds=self.limits.lease_seconds,
                 now=self._now_fn(),
-                expected_worker_id=active_worker,
             )
 
     async def _execute_step_with_retries(
