@@ -22,8 +22,9 @@ from app.auth.router import router as auth_router, token_is_valid, auth_is_confi
 from app.push.router import router as push_router
 
 app = FastAPI(title="Nathan Terminal API", version="0.4.0", description="Personal market intelligence and decision-support API.")
-app.include_router(forecasting_router)
+# Register the more-specific LLM job routes before the catch-all /{symbol:path} Kronos route.
 app.include_router(llm_forecast_jobs_router)
+app.include_router(forecasting_router)
 app.include_router(analysis_router)
 app.include_router(trading_router)
 app.include_router(monitoring_router)
