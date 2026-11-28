@@ -77,12 +77,20 @@ class CanonicalCandle(BaseModel):
             raise ValueError("Timestamps must include a timezone.")
         return value.astimezone(timezone.utc)
 
-    @field_validator("symbol", "provider", "timeframe")
+    @field_validator("symbol", "provider")
     @classmethod
     def normalized_identifiers(cls, value: str) -> str:
-        normalized = value.strip().upper() if value != "1M" else value
+        normalized = value.strip().upper()
         if not normalized:
             raise ValueError("Identifier cannot be blank.")
+        return normalized
+
+    @field_validator("timeframe")
+    @classmethod
+    def valid_timeframe(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Timeframe cannot be blank.")
         return normalized
 
     @model_validator(mode="after")
