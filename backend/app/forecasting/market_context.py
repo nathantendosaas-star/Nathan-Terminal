@@ -164,13 +164,17 @@ class MarketContextEncoder:
         self.max_staleness_seconds = max_staleness_seconds
 
     def encode(self, records: list[CanonicalCandle | dict[str, Any]]) -> MarketContext:
+        normalized_records = [
+            item if isinstance(item, CanonicalCandle) else CanonicalCandle.model_validate(item)
+            for item in records
+        ]
         snapshot = validate_candle_snapshot(
-            records,
+            normalized_records,
             max_staleness=(
                 timedelta(seconds=self.max_staleness_seconds)
                 if self.max_staleness_seconds is not None else None
             ),
-            as_of=max(c.received_at for c in records) if records else None,
+            as_of=max(c.received_at for c in normalized_records) if normalized_records else None,
         )
         selected = snapshot.candles[-self.lookback:]
         selected_snapshot = snapshot.model_copy(update={
