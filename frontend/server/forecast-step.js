@@ -31,12 +31,15 @@ function finiteNumber(value) {
 }
 
 function validIsoTimestamp(value) {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
+  return typeof value === "string" &&
+    /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) &&
+    Number.isFinite(Date.parse(value));
 }
 
 export function validateForecastStepRequest(body) {
   if (!isObject(body)) throw new Error("INVALID_REQUEST");
-  const { context, step, horizon, target_timestamp: targetTimestamp, model } = body;
+  const { context, step, horizon, target_timestamp: targetTimestamp } = body;
+  const model = body.model ?? null;
   if (!isObject(context)) throw new Error("INVALID_CONTEXT");
   if (!Number.isInteger(step) || step < 1 || step > MAX_HORIZON) {
     throw new Error("INVALID_STEP");
@@ -45,7 +48,7 @@ export function validateForecastStepRequest(body) {
     throw new Error("INVALID_HORIZON");
   }
   if (!validIsoTimestamp(targetTimestamp)) throw new Error("INVALID_TARGET_TIMESTAMP");
-  if (!FORECAST_MODELS.includes(model)) throw new Error("MODEL_NOT_ALLOWED");
+  if (model !== null && !FORECAST_MODELS.includes(model)) throw new Error("MODEL_NOT_ALLOWED");
 
   const requiredContextStrings = [
     "schema_version", "feature_version", "symbol", "provider", "timeframe",
