@@ -159,7 +159,8 @@ async def _fetch_candles(symbol: str, provider: str, timeframe: str, limit: int)
         payload = await get_twelve_data_candles(symbol, interval=timeframe, limit=limit)
     else:
         payload = await get_binance_candles(symbol, interval=timeframe, limit=limit)
-    return list(payload.get("candles") or [])
+    # Both provider adapters already return normalized candle lists.
+    return list(payload or [])
 
 
 async def _schedule_runner(runner: SequentialForecastRunner, job_id: str) -> None:
