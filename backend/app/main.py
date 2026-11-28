@@ -40,9 +40,11 @@ async def initialize_postgresql_storage():
     from app.thesis.router import _connect as thesis_connect
     from app.push.service import _connect as push_connect
     from app.auth.router import _connect as auth_connect
+    from app.forecasting.repository import ForecastJobRepository
     for initializer in (trading_connect, monitoring_connect, sessions_connect, thesis_connect, push_connect, auth_connect):
         with initializer():
             pass
+    ForecastJobRepository().ensure_schema()
 
 # Comma-separated origins support separate frontend domains in production.
 # Same-origin deployments through the included Nginx proxy do not need CORS.
