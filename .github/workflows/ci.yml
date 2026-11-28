@@ -44,7 +44,7 @@ jobs:
       - run: python -m unittest discover -s tests -v
 
   frontend:
-    name: Frontend typecheck and production build
+    name: Frontend typecheck, tests and production build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,6 +55,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm install
+      - run: npm test
       - run: npm run build
 
   deployment:
