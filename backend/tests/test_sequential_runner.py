@@ -319,6 +319,56 @@ class SequentialRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(finished.status, "SUCCEEDED")
         self.assertEqual(finished.completed_steps, 2)
 
+    async def test_stale_worker_cannot_finalize_job_after_lease_reclaim(self):
+        clock = {"now": datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)}
+        runner = SequentialForecastRunner(
+            repository=self.repo,
+            forecaster=_FakeForecaster(lambda step, _prior: _step_result(step)),
+            limits=ForecastLimits(lease_seconds=30, job_ttl_seconds=300),
+            now_fn=lambda: clock["now"],
+        )
+        job, _ = runner.create_job(
+            owner_id="owner-1",
+            idempotency_key="idem-stale-finalizer",
+            context=self.context,
+            horizon=2,
+        )
+        self.assertIsNotNone(self.repo.claim_job(
+            job.id, worker_id="worker-old", lease_seconds=30, now=clock["now"]
+        ))
+        clock["now"] += timedelta(seconds=45)
+        self.assertIsNotNone(self.repo.claim_job(
+            job.id, worker_id="worker-new", lease_seconds=30, now=clock["now"]
+        ))
+        with self.assertRaises(RuntimeError):
+            self.repo.finalize_job(
+                job.id, status="FAILED", expected_worker_id="worker-old", now=clock["now"]
+            )
+        current = self.repo.get_job(job.id)
+        self.assertEqual(current.status, "RUNNING")
+        self.assertEqual(current.lease_owner, "worker-new")
+
+    async def test_cancel_race_before_provider_call_finishes_as_cancelled(self):
+        runner = SequentialForecastRunner(
+            repository=self.repo,
+            forecaster=_FakeForecaster(lambda step, _prior: _step_result(step)),
+        )
+        job, _ = runner.create_job(
+            owner_id="owner-1",
+            idempotency_key="idem-cancel-race",
+            context=self.context,
+            horizon=2,
+        )
+        original = runner._execute_step_with_retries
+        async def cancel_before_call(**kwargs):
+            runner.cancel_job(job.id, owner_id="owner-1")
+            return None, "USER_CANCELLED"
+        runner._execute_step_with_retries = cancel_before_call
+        finished = await runner.run_job(job.id, worker_id="worker-cancel")
+        self.assertEqual(finished.status, "CANCELLED")
+        self.assertEqual(finished.terminal_reason, "USER_CANCELLED")
+        runner._execute_step_with_retries = original
+
     async def test_server_limits_enforced(self):
         forecaster = _FakeForecaster(lambda step, _prior: _step_result(step, tokens=600))
         limits = ForecastLimits(
