@@ -222,7 +222,6 @@ class SequentialForecastRunner:
             worker_id=active_worker,
             lease_seconds=self.limits.lease_seconds,
             now=now,
-            expected_worker_id=active_worker,
         )
         if claimed is None:
             existing = self.repository.get_job(job_id)
