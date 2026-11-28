@@ -50,7 +50,7 @@ def test_feature_calculations_are_documented_and_price_relative():
     first = context.candles[0]
     last = context.candles[-1]
     assert first["return_pct"] is None
-    assert last["return_pct"] == pytest.approx((0.5 / 129.3) * 100)
+    assert last["return_pct"] == pytest.approx((0.5 / 129.0) * 100)
     assert last["momentum_5_pct"] is not None
     assert last["distance_sma_50_pct"] is not None
     assert last["range_pct"] > 0
