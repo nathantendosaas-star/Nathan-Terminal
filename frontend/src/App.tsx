@@ -70,7 +70,7 @@ export default function App(){
   const sessionActive=session?.status==="ACTIVE";
   const loadCandles=()=>{
    setLoading(true);
-   fetchCandles(selectedMarket.key,interval,200,selectedMarket.provider)
+   fetchCandles(selectedMarket.key,interval,100,selectedMarket.provider)
     .then(result=>{if(!cancelled){setCandles(result.candles);setTechnical(result.technical_analysis);setMarketError("");}})
     .catch(error=>{if(!cancelled){setCandles([]);setTechnical(null);setMarketError(error instanceof Error?error.message:"Market data unavailable.");}})
     .finally(()=>{if(!cancelled)setLoading(false);});
