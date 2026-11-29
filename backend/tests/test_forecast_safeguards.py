@@ -132,7 +132,7 @@ class ForecastSafeguardsTests(unittest.TestCase):
             )
             for idx in range(5)
         ]
-        context = MarketContextEncoder().encode(candles, lookback=5, now=origin + timedelta(seconds=5))
+        context = MarketContextEncoder(lookback=5).encode(candles)
         for idx in range(5):
             job, _ = repo.create_or_get_job(
                 owner_id="owner-1",
