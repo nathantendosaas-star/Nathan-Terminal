@@ -15,6 +15,12 @@ from app.forecasting.gemini_forecaster import ALLOWED_MODELS, GeminiForecaster
 from app.forecasting.market_context import MarketContextEncoder
 from app.forecasting.market_data_validation import CanonicalCandle, parse_utc
 from app.forecasting.repository import ForecastJobRecord, ForecastJobRepository, ForecastStepRecord
+from app.forecasting.safeguards import (
+    compute_forecast_monitoring,
+    is_kill_switch_active,
+    is_llm_forecast_enabled,
+    set_db_kill_switch,
+)
 from app.forecasting.sequential_runner import (
     ForecastJobLimitError,
     ForecastLimits,
@@ -31,6 +37,12 @@ ALLOWLISTED_PROVIDERS = frozenset({"binance", "twelvedata"})
 ALLOWLISTED_TIMEFRAMES = frozenset({"15m", "1h", "4h", "1d"})
 
 _BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
+
+
+class KillSwitchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active: bool
 
 
 class CreateLlmForecastJobRequest(BaseModel):
@@ -173,12 +185,15 @@ async def _schedule_runner(runner: SequentialForecastRunner, job_id: str) -> Non
 @router.get("/status")
 async def llm_forecast_status(
     _owner_id: str = Depends(_get_owner_id),
+    repo: ForecastJobRepository = Depends(_get_repository),
 ) -> dict[str, Any]:
-    enabled = os.getenv("FORECAST_GEMINI_ENABLED", "false").strip().lower() == "true"
+    enabled = is_llm_forecast_enabled(repo)
+    kill_switch = is_kill_switch_active(repo)
     model = os.getenv("FORECAST_GEMINI_MODEL", "gemini-3.8-flash").strip()
     limits = ForecastLimits.from_env()
     return {
         "enabled": enabled,
+        "kill_switch_active": kill_switch,
         "engine": "gemini_sequential",
         "experimental": True,
         "model": model if model in ALLOWED_MODELS else ALLOWED_MODELS[0],
@@ -198,10 +213,10 @@ async def create_llm_forecast_job(
     payload: CreateLlmForecastJobRequest,
     background_tasks: BackgroundTasks,
     owner_id: str = Depends(_get_owner_id),
+    repo: ForecastJobRepository = Depends(_get_repository),
     runner: SequentialForecastRunner = Depends(_get_runner),
 ) -> dict[str, Any]:
-    enabled = os.getenv("FORECAST_GEMINI_ENABLED", "false").strip().lower() == "true"
-    if not enabled:
+    if not is_llm_forecast_enabled(repo):
         raise HTTPException(status_code=503, detail="Experimental LLM forecasting is disabled.")
 
     symbol = payload.symbol.strip().upper()
@@ -305,3 +320,24 @@ async def cancel_llm_forecast_job(
     if job is None:
         raise HTTPException(status_code=404, detail="Forecast job not found.")
     return {"job": _job_to_dict(job)}
+
+
+@router.get("/monitoring")
+async def get_llm_forecast_monitoring(
+    _owner_id: str = Depends(_get_owner_id),
+    repo: ForecastJobRepository = Depends(_get_repository),
+) -> dict[str, Any]:
+    return compute_forecast_monitoring(repo)
+
+
+@router.post("/kill-switch")
+async def set_llm_forecast_kill_switch(
+    payload: KillSwitchRequest,
+    _owner_id: str = Depends(_get_owner_id),
+    repo: ForecastJobRepository = Depends(_get_repository),
+) -> dict[str, Any]:
+    set_db_kill_switch(repo, active=payload.active)
+    return {
+        "kill_switch_active": is_kill_switch_active(repo),
+        "enabled": is_llm_forecast_enabled(repo),
+    }
