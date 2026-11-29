@@ -153,7 +153,7 @@ class WalkForwardEvaluationTests(unittest.TestCase):
         self.assertEqual(baselines_a, baselines_b)
 
 
-    def test_step_two_return_uses_actual_step_one_even_when_step_one_prediction_is_missing(self):
+    def test_skips_later_step_when_prior_prediction_is_missing(self):
         origin = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
         history = (_candle(origin, o=100.0, h=102.0, l=99.0, c=100.0),)
         t1 = origin + timedelta(hours=1)
