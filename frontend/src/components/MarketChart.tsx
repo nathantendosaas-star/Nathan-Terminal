@@ -58,6 +58,8 @@ export default function MarketChart({ symbol, interval }: Props) {
     script.async = true;
     script.text = JSON.stringify({
       autosize: true,
+      width: "100%",
+      height: "100%",
       symbol: TRADINGVIEW_SYMBOLS[symbol] ?? symbol,
       interval: TRADINGVIEW_INTERVALS[interval] ?? "60",
       timezone: "Etc/UTC",
