@@ -3,5 +3,15 @@
     "api/forecast/step.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/v1/:path*",
+      "destination": "https://nathan-terminal-api.onrender.com/api/v1/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://nathan-terminal-api.onrender.com/health"
+    }
+  ]
 }
