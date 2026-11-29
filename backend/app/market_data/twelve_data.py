@@ -85,7 +85,7 @@ async def get_twelve_data_candles(
 
     provider_interval, _ = INTERVALS[interval]
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
             response = await client.get(
                 TIME_SERIES_URL,
                 params={

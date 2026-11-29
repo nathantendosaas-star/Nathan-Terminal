@@ -31,7 +31,7 @@ async def get_binance_candles(symbol: str, interval: str = "1h", limit: int = 10
         raise HTTPException(status_code=422, detail="Limit must be between 1 and 500.")
 
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
             response = await client.get(
                 BINANCE_KLINES_URL,
                 params={"symbol": normalized_symbol, "interval": interval, "limit": limit},
