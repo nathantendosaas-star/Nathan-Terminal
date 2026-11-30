@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_twelve_data_safely, _market_context, _normalize_symbol, _system_instruction
+from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_binance_safely, _fetch_twelve_data_safely, _market_context, _normalize_symbol, _system_instruction
 
 
 class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -35,6 +35,27 @@ class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(context["latest_available_price"], 103.0)
         self.assertEqual(context["latest_price_interval_used"], "1d fallback")
         self.assertIsNone(context["technical_indicators"])
+
+class BinanceFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_binance_timeout_uses_cached_candles_instead_of_aborting_chat(self):
+        cached = [{"time": "2026-11-30T10:00:00+00:00", "close_time": "2026-11-30T11:00:00+00:00", "open": 90000.0, "high": 91000.0, "low": 89000.0, "close": 90500.0, "volume": 10.0}]
+        with patch("app.analysis.chat_router.get_binance_candles", side_effect=asyncio.TimeoutError), patch(
+            "app.analysis.chat_router.read_cache", return_value=(cached, datetime.now(timezone.utc))
+        ):
+            candles, warning, stale = await _fetch_binance_safely("BTCUSDT", "1h", 72)
+        self.assertEqual(candles, cached)
+        self.assertIn("cached candles", warning)
+        self.assertTrue(stale)
+
+    async def test_binance_unavailable_without_cache_returns_empty_context(self):
+        with patch("app.analysis.chat_router.get_binance_candles", side_effect=HTTPException(status_code=503, detail="unavailable")), patch(
+            "app.analysis.chat_router.read_cache", return_value=([], None)
+        ):
+            candles, warning, stale = await _fetch_binance_safely("BTCUSDT", "1h", 72)
+        self.assertEqual(candles, [])
+        self.assertIn("HTTP 503", warning)
+        self.assertFalse(stale)
+
 
 class MarketChatTests(unittest.TestCase):
     def test_normalizes_provider_symbols(self):
