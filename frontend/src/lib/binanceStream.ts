@@ -27,6 +27,7 @@ export function connectBinanceKlineStream(
   let retryTimer: number | undefined;
   let retryDelay = 1000;
   let hostIndex = 0;
+  let connectionTimer: number | undefined;
 
   const scheduleReconnect = () => {
     if (stopped || retryTimer !== undefined) return;
@@ -51,7 +52,13 @@ export function connectBinanceKlineStream(
       scheduleReconnect();
       return;
     }
+    const activeSocket = socket;
+    connectionTimer = window.setTimeout(() => {
+      if (activeSocket.readyState === WebSocket.CONNECTING) activeSocket.close();
+    }, 12000);
     socket.onopen = () => {
+      if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+      connectionTimer = undefined;
       retryDelay = 1000;
       onStatus("connected");
     };
@@ -76,6 +83,8 @@ export function connectBinanceKlineStream(
     };
     socket.onerror = () => onStatus("error");
     socket.onclose = () => {
+      if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
+      connectionTimer = undefined;
       if (!stopped) scheduleReconnect();
     };
   };
@@ -84,6 +93,7 @@ export function connectBinanceKlineStream(
   return () => {
     stopped = true;
     if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    if (connectionTimer !== undefined) window.clearTimeout(connectionTimer);
     socket?.close();
   };
 }
