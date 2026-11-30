@@ -28,7 +28,7 @@ def _classify(text: str) -> str:
  return "general"
 
 def _plain_text(value: str) -> str:
- return re.sub(r"\\s+", " ", unescape(re.sub(r"<[^>]+>", " ", value or ""))).strip()
+ return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", value or ""))).strip()
 
 @router.get("")
 async def get_news(symbol: str | None = Query(default=None, min_length=1, max_length=24), category: str = Query(default="all", pattern="^(all|earnings|workforce|products|regulation|contracts|leadership)$"), q: str | None = Query(default=None, min_length=2, max_length=120), limit: int = Query(default=20, ge=1, le=50)):
