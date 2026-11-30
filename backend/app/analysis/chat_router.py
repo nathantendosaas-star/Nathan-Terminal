@@ -244,6 +244,53 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "data_as_of_utc": latest["time"] if latest else datetime.now(timezone.utc).isoformat(),
     }
 
+
+def _fallback_market_answer(symbol: str, market: dict, news_context: dict) -> str:
+    """Build a transparent data-only answer when Gemini is temporarily unavailable."""
+    lines = [f"Gemini is temporarily unavailable, so here is a data-based update for {symbol}."]
+    daily = market.get("recent_daily_ohlcv") or []
+    latest = daily[-1] if daily else None
+    previous = daily[-2] if len(daily) > 1 else None
+    if market.get("latest_available_price") is not None:
+        price = float(market["latest_available_price"])
+        source = market.get("provider") or "market-data provider"
+        stamp = market.get("market_data_as_of_utc") or market.get("data_as_of_utc") or "timestamp unavailable"
+        lines.append(f"Latest available candle close: {price:,.2f} USD, from {source}, timestamp {stamp} (UTC). This is not a live tick quote.")
+    if latest:
+        lines.append(
+            f"Latest daily candle: open {latest['open']:,.2f}, high {latest['high']:,.2f}, "
+            f"low {latest['low']:,.2f}, close {latest['close']:,.2f} USD."
+        )
+        if previous and previous.get("close"):
+            change = (float(latest["close"]) / float(previous["close"]) - 1) * 100
+            direction = "up" if change > 0 else "down" if change < 0 else "unchanged"
+            lines.append(f"Compared with the previous daily close, BTC is {direction} {abs(change):.2f}%.")
+    elif market.get("market_data_available"):
+        change = market.get("change_from_previous_interval_percent")
+        if change is not None:
+            lines.append(f"On the requested interval, the latest candle is {change:+.2f}% versus the previous candle.")
+    else:
+        lines.append("I could not retrieve a current price from Binance, Twelve Data, the cache, or the daily fallback. I won't guess a quote.")
+    warnings = market.get("market_data_warnings") or []
+    if warnings:
+        lines.append("Data notes: " + " ".join(str(item) for item in warnings[:3]))
+    items = news_context.get("items") or []
+    if items:
+        lines.append("Recent related headlines:")
+        for item in items[:3]:
+            if not isinstance(item, dict):
+                continue
+            title = item.get("title") or item.get("headline")
+            if title:
+                publisher = item.get("source") or item.get("publisher") or "publisher not supplied"
+                published = item.get("published_at") or item.get("published") or "time not supplied"
+                lines.append(f"- {title} ({publisher}; {published})")
+    else:
+        lines.append("No related RSS headlines were available in this response.")
+    lines.append("This is a source-based market snapshot, not personalized investment advice.")
+    return "\\n".join(lines)
+
+
 def _system_instruction() -> str:
     return (
         "You are Nathan Terminal's general market research chat assistant. You are conversational, useful, "
@@ -309,40 +356,83 @@ async def market_chat(request: MarketChatRequest) -> dict:
         "contents": contents,
         "generationConfig": GEMINI_GENERATION_CONFIG,
     }
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
-            response = await client.post(
-                f"{GEMINI_BASE_URL}/{model}:generateContent",
-                headers={"x-goog-api-key": api_key},
-                json=payload,
-            )
-            response.raise_for_status()
-            data = response.json()
-    except httpx.TimeoutException as exc:
-        raise HTTPException(status_code=504, detail="Gemini market chat timed out. Try again.") from exc
-    except httpx.HTTPStatusError as exc:
-        status_code = exc.response.status_code
+    retryable_statuses = {429, 500, 502, 503, 504}
+    last_upstream_error: httpx.HTTPStatusError | None = None
+    data = None
+    for attempt in range(3):
         try:
-            provider_error = exc.response.json().get("error", {})
-            provider_status = str(provider_error.get("status", ""))
-            provider_message = str(provider_error.get("message", ""))[:500]
-        except (ValueError, AttributeError):
-            provider_status, provider_message = "", ""
-        logger.error(
-            "Gemini chat request failed: model=%s http_status=%s provider_status=%s message=%s",
-            model, status_code, provider_status, provider_message,
-        )
-        if status_code in (401, 403):
-            raise HTTPException(status_code=502, detail="Gemini rejected the configured API key or this project is not allowed to use the model. Check the key's project and Gemini API access.") from exc
-        if status_code == 404:
-            raise HTTPException(status_code=502, detail=f"Gemini model '{model}' was not found or is not enabled for generateContent on this API key.") from exc
-        if status_code == 400:
-            raise HTTPException(status_code=502, detail=f"Gemini rejected the chat request format: {provider_message or 'invalid request'}.") from exc
-        if status_code == 429:
-            raise HTTPException(status_code=503, detail="Gemini rate limit or quota reached. Try again later.") from exc
-        raise HTTPException(status_code=502, detail=f"Gemini upstream request failed (HTTP {status_code}, {provider_status or 'provider error'}). Check backend logs for the provider message.") from exc
-    except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="Unable to retrieve a valid Gemini chat response.") from exc
+            async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+                response = await client.post(
+                    f"{GEMINI_BASE_URL}/{model}:generateContent",
+                    headers={"x-goog-api-key": api_key},
+                    json=payload,
+                )
+                response.raise_for_status()
+                data = response.json()
+            break
+        except httpx.TimeoutException as exc:
+            if attempt < 2:
+                await asyncio.sleep(0.6 * (2 ** attempt))
+                continue
+            logger.warning("Gemini chat timed out after retries: model=%s", model)
+            fallback_answer = _fallback_market_answer(symbol, market, news_context)
+            return {
+                "symbol": symbol, "provider": market["provider"], "model": model,
+                "response_mode": "market_data_fallback",
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "market_data_as_of": market["data_as_of_utc"],
+                "market_data_available": market["market_data_available"],
+                "market_data_warnings": market["market_data_warnings"],
+                "news_fetched_at": news_context.get("fetched_at"),
+                "news_available": bool(news_context.get("items")),
+                "answer": fallback_answer,
+                "disclaimer": "Gemini was unavailable. This deterministic response uses retrieved market/news data only; it is not investment advice.",
+            }
+        except httpx.HTTPStatusError as exc:
+            last_upstream_error = exc
+            status_code = exc.response.status_code
+            try:
+                provider_error = exc.response.json().get("error", {})
+                provider_status = str(provider_error.get("status", ""))
+                provider_message = str(provider_error.get("message", ""))[:500]
+            except (ValueError, AttributeError):
+                provider_status, provider_message = "", ""
+            logger.warning(
+                "Gemini chat attempt failed: model=%s attempt=%s http_status=%s provider_status=%s message=%s",
+                model, attempt + 1, status_code, provider_status, provider_message,
+            )
+            if status_code in retryable_statuses and attempt < 2:
+                await asyncio.sleep(0.6 * (2 ** attempt))
+                continue
+            if status_code in retryable_statuses:
+                logger.error("Gemini unavailable after retries; returning market-data fallback: model=%s status=%s", model, status_code)
+                fallback_answer = _fallback_market_answer(symbol, market, news_context)
+                return {
+                    "symbol": symbol, "provider": market["provider"], "model": model,
+                    "response_mode": "market_data_fallback",
+                    "generated_at": datetime.now(timezone.utc).isoformat(),
+                    "market_data_as_of": market["data_as_of_utc"],
+                    "market_data_available": market["market_data_available"],
+                    "market_data_warnings": market["market_data_warnings"],
+                    "news_fetched_at": news_context.get("fetched_at"),
+                    "news_available": bool(news_context.get("items")),
+                    "answer": fallback_answer,
+                    "disclaimer": "Gemini was unavailable. This deterministic response uses retrieved market/news data only; it is not investment advice.",
+                }
+            if status_code in (401, 403):
+                raise HTTPException(status_code=502, detail="Gemini rejected the configured API key or this project is not allowed to use the model. Check the key's project and Gemini API access.") from exc
+            if status_code == 404:
+                raise HTTPException(status_code=502, detail=f"Gemini model '{model}' was not found or is not enabled for generateContent on this API key.") from exc
+            if status_code == 400:
+                raise HTTPException(status_code=502, detail=f"Gemini rejected the chat request format: {provider_message or 'invalid request'}.") from exc
+            raise HTTPException(status_code=502, detail=f"Gemini upstream request failed (HTTP {status_code}, {provider_status or 'provider error'}). Check backend logs for the provider message.") from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail="Unable to retrieve a valid Gemini chat response.") from exc
+
+    if data is None:
+        if last_upstream_error:
+            raise HTTPException(status_code=503, detail="Gemini is temporarily unavailable. Try again shortly.") from last_upstream_error
+        raise HTTPException(status_code=502, detail="Gemini returned no valid chat payload.")
 
     candidates = data.get("candidates") or []
     parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
@@ -354,6 +444,7 @@ async def market_chat(request: MarketChatRequest) -> dict:
         "symbol": symbol,
         "provider": market["provider"],
         "model": model,
+        "response_mode": "gemini",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "market_data_as_of": market["data_as_of_utc"],
         "market_data_available": market["market_data_available"],
