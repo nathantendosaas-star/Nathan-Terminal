@@ -1,5 +1,6 @@
 """Conversational Gemini market assistant with live provider, price-history and RSS context."""
 from datetime import datetime, timezone
+import logging
 import os
 from typing import Literal
 
@@ -13,9 +14,12 @@ from app.market_data.technical import calculate_technical_analysis
 from app.news.router import get_news
 from app.analysis.router import get_active_model
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/v1/analysis/chat", tags=["AI market chat"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_HISTORY_MESSAGES = 12
+GEMINI_GENERATION_CONFIG = {"maxOutputTokens": 1800}
 
 
 class ChatMessage(BaseModel):
@@ -139,7 +143,7 @@ async def market_chat(request: MarketChatRequest) -> dict:
     payload = {
         "systemInstruction": {"parts": [{"text": _system_instruction()}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.35, "maxOutputTokens": 1800},
+        "generationConfig": GEMINI_GENERATION_CONFIG,
     }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
@@ -153,11 +157,26 @@ async def market_chat(request: MarketChatRequest) -> dict:
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Gemini market chat timed out. Try again.") from exc
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (401, 403):
-            raise HTTPException(status_code=502, detail="Gemini rejected the configured API key.") from exc
-        if exc.response.status_code == 429:
+        status_code = exc.response.status_code
+        try:
+            provider_error = exc.response.json().get("error", {})
+            provider_status = str(provider_error.get("status", ""))
+            provider_message = str(provider_error.get("message", ""))[:500]
+        except (ValueError, AttributeError):
+            provider_status, provider_message = "", ""
+        logger.error(
+            "Gemini chat request failed: model=%s http_status=%s provider_status=%s message=%s",
+            model, status_code, provider_status, provider_message,
+        )
+        if status_code in (401, 403):
+            raise HTTPException(status_code=502, detail="Gemini rejected the configured API key or this project is not allowed to use the model. Check the key's project and Gemini API access.") from exc
+        if status_code == 404:
+            raise HTTPException(status_code=502, detail=f"Gemini model '{model}' was not found or is not enabled for generateContent on this API key.") from exc
+        if status_code == 400:
+            raise HTTPException(status_code=502, detail=f"Gemini rejected the chat request format: {provider_message or 'invalid request'}.") from exc
+        if status_code == 429:
             raise HTTPException(status_code=503, detail="Gemini rate limit or quota reached. Try again later.") from exc
-        raise HTTPException(status_code=502, detail="Gemini returned an upstream error.") from exc
+        raise HTTPException(status_code=502, detail=f"Gemini upstream request failed (HTTP {status_code}, {provider_status or 'provider error'}). Check backend logs for the provider message.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Unable to retrieve a valid Gemini chat response.") from exc
 
