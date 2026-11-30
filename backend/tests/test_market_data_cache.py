@@ -1,0 +1,32 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+from app.market_data.cache import cache_is_fresh, merge_candles, prefetch_limit
+
+def candle(stamp, close=1.0):
+    return {"time": stamp.isoformat(), "close_time": (stamp + timedelta(minutes=1)).isoformat(), "open": close, "high": close, "low": close, "close": close, "volume": 1.0}
+
+class MarketCandleCacheTests(unittest.TestCase):
+    def test_prefetches_seven_days_for_supported_timeframes(self):
+        self.assertEqual(prefetch_limit("1h", 100), 168)
+        self.assertEqual(prefetch_limit("15m", 100), 672)
+
+    def test_prefetch_is_bounded_for_one_minute(self):
+        self.assertEqual(prefetch_limit("1m", 100), 1000)
+
+    def test_merge_deduplicates_and_keeps_rolling_seven_days(self):
+        now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        old = candle(now - timedelta(days=8))
+        recent = candle(now - timedelta(hours=1), 10)
+        replacement = candle(now - timedelta(hours=1), 11)
+        merged = merge_candles([old, recent], [replacement], now=now)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["close"], 11)
+
+    def test_cache_freshness(self):
+        now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        self.assertTrue(cache_is_fresh(now - timedelta(seconds=30), now=now))
+        self.assertFalse(cache_is_fresh(now - timedelta(minutes=2), now=now))
+        self.assertFalse(cache_is_fresh(None, now=now))
+
+if __name__ == "__main__":
+    unittest.main()
