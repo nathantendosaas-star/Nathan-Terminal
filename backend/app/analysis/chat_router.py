@@ -11,6 +11,7 @@ from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.news.router import get_news
+from app.analysis.router import get_active_model
 
 router = APIRouter(prefix="/api/v1/analysis/chat", tags=["AI market chat"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -118,7 +119,7 @@ async def market_chat(request: MarketChatRequest) -> dict:
     except HTTPException as exc:
         news_context = {"unavailable": True, "reason": exc.detail, "items": []}
 
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    model = get_active_model()
     history = request.history[-MAX_HISTORY_MESSAGES:]
     contents = []
     for message in history:
