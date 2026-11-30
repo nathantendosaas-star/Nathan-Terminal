@@ -1,6 +1,6 @@
 import unittest
 
-from app.analysis.chat_router import ChatMessage, MarketChatRequest, _normalize_symbol, _system_instruction
+from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _normalize_symbol, _system_instruction
 
 
 class MarketChatTests(unittest.TestCase):
@@ -18,6 +18,10 @@ class MarketChatTests(unittest.TestCase):
         )
         self.assertEqual(request.history[0].role, "user")
         self.assertEqual(request.message, "What happened today?")
+
+    def test_gemini_38_generation_config_omits_unsupported_sampling_controls(self):
+        self.assertEqual(GEMINI_GENERATION_CONFIG, {"maxOutputTokens": 1800})
+        self.assertNotIn("temperature", GEMINI_GENERATION_CONFIG)
 
     def test_system_instruction_separates_chat_from_forecasting(self):
         instruction = _system_instruction()
