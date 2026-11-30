@@ -7,14 +7,14 @@ from app.database import connect
 
 CACHE_DAYS = 7
 CACHE_FRESH_SECONDS = 45
-MAX_PREFETCH_CANDLES = {\"binance\": 10080, \"twelvedata\": 5000}
+MAX_PREFETCH_CANDLES = {"binance": 10080, "twelvedata": 5000}
 INTERVAL_MINUTES = {"1m":1,"3m":3,"5m":5,"15m":15,"30m":30,"45m":45,"1h":60,"2h":120,"4h":240,"6h":360,"8h":480,"12h":720,"1d":1440,"3d":4320,"1w":10080}
 
 def ensure_cache_schema() -> None:
     with connect() as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS market_candle_cache (provider TEXT NOT NULL, symbol TEXT NOT NULL, interval TEXT NOT NULL, candles_json TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (provider, symbol, interval))""")
 
-def prefetch_limit(interval: str, requested_limit: int, provider: str = \"binance\") -> int:
+def prefetch_limit(interval: str, requested_limit: int, provider: str = "binance") -> int:
     minutes = INTERVAL_MINUTES.get(interval)
     if minutes is None:
         return min(MAX_PREFETCH_CANDLES.get(provider, 1000), max(1, requested_limit))
