@@ -11,7 +11,10 @@ async function readStatus(path: string) {
   return response.json();
 }
 
-export default function ServiceStatusPanel() {
+type GeminiModel = "gemini-3.8-flash" | "gemini-3.6-flash";
+type Props = { geminiModel: GeminiModel; geminiModelSaving: boolean; geminiModelError: string; onGeminiModelChange: (model: GeminiModel) => void };
+
+export default function ServiceStatusPanel({ geminiModel, geminiModelSaving, geminiModelError, onGeminiModelChange }: Props) {
   const [services, setServices] = useState<Service[]>([
     { name: "Backend API", detail: "Checking health endpoint", state: "checking" },
     { name: "Supabase PostgreSQL", detail: "Checking authenticated database-backed session endpoint", state: "checking" },
@@ -47,6 +50,7 @@ export default function ServiceStatusPanel() {
       <div className="service-grid">{services.map(service => <div className="service-row" key={service.name}><span className={`service-dot ${service.state}`}/><div><b>{service.name}</b><small>{service.detail}</small></div><strong className={`service-state ${service.state}`}>{service.state === "online" ? "ONLINE" : service.state === "configured" ? "CONFIGURED" : service.state === "not-configured" ? "NOT SET" : service.state === "checking" ? "CHECKING" : service.state === "unavailable" ? "UNAVAILABLE" : "ERROR"}</strong></div>)}</div>
       <div className="service-checked">Last checked: {checkedAt || "Checking…"}</div>
     </section>
+    <section className="panel service-status-card"><div className="panel-kicker">AI MODEL PREFERENCES</div><h2>Gemini model</h2><p className="service-status-intro">Choose the model used by both AI Analyst and General Agent market chat. Your selection is saved on the backend and applies to the next request.</p><label className="ai-question-label" htmlFor="settings-gemini-model">ACTIVE GEMINI MODEL</label><select id="settings-gemini-model" className="gemini-model-select" value={geminiModel} disabled={geminiModelSaving} onChange={event => onGeminiModelChange(event.target.value as GeminiModel)}><option value="gemini-3.8-flash">Gemini 3.8 Flash · Default</option><option value="gemini-3.6-flash">Gemini 3.6 Flash · Alternative</option></select>{geminiModelSaving && <small role="status">Saving model selection…</small>}{geminiModelError && <div className="analysis-empty error" role="alert">{geminiModelError}</div>}<p className="analysis-disclaimer">Sequential Forecast LLM has its own separately configured model and is not changed by this preference.</p></section>
     <section className="panel service-status-card"><div className="panel-kicker">APPLICATION CONFIGURATION</div><h2>Deployment settings</h2><div className="service-config-list"><div><b>Frontend</b><span>Vercel · VITE_API_BASE_URL</span></div><div><b>Backend</b><span>Render · HTTPS API</span></div><div><b>Database</b><span>Supabase PostgreSQL · private app schema</span></div><div><b>Trading execution</b><span>Manual only · no broker order placement</span></div></div></section>
   </div>;
 }
