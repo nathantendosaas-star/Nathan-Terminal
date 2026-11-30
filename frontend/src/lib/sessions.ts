@@ -1,3 +1,4 @@
+import { authHeaders } from "./auth";
 export type MarketSubscription = { symbol: string; provider: "binance" | "twelvedata" };
 export type MarketSession = {
   id: string;
@@ -15,7 +16,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}/api/v1/sessions${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers || {}) },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
