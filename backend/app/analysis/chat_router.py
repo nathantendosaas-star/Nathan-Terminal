@@ -1,4 +1,5 @@
 """Conversational Gemini market assistant with live provider, price-history and RSS context."""
+import asyncio
 from datetime import datetime, timezone
 import logging
 import os
@@ -39,18 +40,44 @@ def _normalize_symbol(symbol: str, provider: str) -> str:
     return symbol.strip().upper() if provider == "twelvedata" else symbol.upper().replace("/", "").replace("-", "")
 
 
+async def _fetch_twelve_data_safely(symbol: str, interval: str, limit: int) -> tuple[list[dict], str | None]:
+    """Fetch one Twelve Data series without letting provider failure abort chat."""
+    try:
+        candles = await asyncio.wait_for(
+            get_twelve_data_candles(symbol, interval=interval, limit=limit),
+            timeout=12.0,
+        )
+        return candles, None
+    except asyncio.TimeoutError:
+        return [], f"Twelve Data timed out while retrieving {interval} candles."
+    except HTTPException as exc:
+        return [], f"Twelve Data could not provide {interval} candles (HTTP {exc.status_code})."
+    except Exception as exc:
+        logger.warning("Twelve Data %s context unavailable: %s", interval, type(exc).__name__)
+        return [], f"Twelve Data {interval} candles are temporarily unavailable."
+
+
 async def _market_context(symbol: str, provider: str, interval: str) -> dict:
+    warnings: list[str] = []
     if provider == "twelvedata":
-        intraday = await get_twelve_data_candles(symbol, interval=interval, limit=72)
-        daily = await get_twelve_data_candles(symbol, interval="1d", limit=5)
+        # Request both series independently. A timeout in one must not discard the
+        # other series or prevent the conversational model from answering.
+        (intraday, intraday_error), (daily, daily_error) = await asyncio.gather(
+            _fetch_twelve_data_safely(symbol, interval, 72),
+            _fetch_twelve_data_safely(symbol, "1d", 5),
+        )
+        warnings.extend(error for error in (intraday_error, daily_error) if error)
         source = "Twelve Data"
     else:
         intraday = await get_binance_candles(symbol, interval=interval, limit=72)
         daily = await get_binance_candles(symbol, interval="1d", limit=5)
         source = "Binance Spot"
 
-    latest = intraday[-1]
-    previous = intraday[-2] if len(intraday) > 1 else None
+    # If the selected intraday interval failed but daily candles arrived, use the
+    # daily series as a clearly-labelled fallback rather than fabricating values.
+    price_candles = intraday or daily
+    latest = price_candles[-1] if price_candles else None
+    previous = price_candles[-2] if len(price_candles) > 1 else None
     daily_rows = []
     for index, candle in enumerate(daily):
         previous_close = daily[index - 1]["close"] if index else None
@@ -67,18 +94,25 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "provider": source,
         "symbol": _normalize_symbol(symbol, provider),
         "requested_interval": interval,
-        "latest_available_price": latest["close"],
-        "latest_price_timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "latest_candle_open_time_utc": latest["time"],
-        "latest_price_note": "This is the latest value in the most recently retrieved OHLCV candle, not a guaranteed tick-by-tick quote. The current candle may still be forming.",
+        "market_data_available": latest is not None,
+        "market_data_warnings": warnings,
+        "latest_available_price": latest["close"] if latest else None,
+        "latest_price_timestamp_utc": latest["time"] if latest else None,
+        "latest_price_interval_used": "requested interval" if intraday else ("1d fallback" if daily else None),
+        "latest_price_note": (
+            "This is the latest returned OHLCV candle close, not a guaranteed tick-by-tick quote."
+            if latest and intraday else
+            "The requested intraday series was unavailable; this value is from the latest available daily candle."
+            if latest else
+            "No current market candle could be retrieved. Do not infer or invent a current price."
+        ),
         "previous_interval_close": previous["close"] if previous else None,
-        "change_from_previous_interval_percent": round((latest["close"] / previous["close"] - 1) * 100, 4) if previous and previous["close"] else None,
+        "change_from_previous_interval_percent": round((latest["close"] / previous["close"] - 1) * 100, 4) if latest and previous and previous["close"] else None,
         "recent_daily_ohlcv": daily_rows,
-        "technical_indicators": calculate_technical_analysis(intraday),
+        "technical_indicators": calculate_technical_analysis(intraday) if intraday else None,
         "recent_intraday_candles": intraday[-12:],
         "data_as_of_utc": datetime.now(timezone.utc).isoformat(),
     }
-
 
 def _system_instruction() -> str:
     return (
@@ -91,7 +125,7 @@ def _system_instruction() -> str:
         "from possible market implications. Never claim a headline caused a price move unless evidence establishes "
         "that. Quote prices with their instrument, provider, and timestamp. The latest candle close is not a "
         "tick-level live quote; say so. If data is stale, incomplete, missing, or unavailable, state that clearly. "
-        "Never invent prices, dates, headlines, sources, or market events. If a question is unrelated to the selected "
+        "Never invent prices, dates, headlines, sources, or market events. If market_data_available is false, explicitly say live/current price data could not be retrieved, but still answer any parts supported by RSS news or prior conversation. Do not refuse the entire response just because a market-data provider timed out. If only daily candles are available, clearly label the price as a daily-candle value and explain the requested intraday data was unavailable. If a question is unrelated to the selected "
         "instrument, explain the available context limitation. Do not give personalized investment advice, guaranteed "
         "predictions, or direct buy/sell instructions. Do not place trades. Be concise by default and answer the "
         "specific question rather than forcing a chart-analysis template."
@@ -192,6 +226,8 @@ async def market_chat(request: MarketChatRequest) -> dict:
         "model": model,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "market_data_as_of": market["data_as_of_utc"],
+        "market_data_available": market["market_data_available"],
+        "market_data_warnings": market["market_data_warnings"],
         "news_fetched_at": news_context.get("fetched_at"),
         "news_available": bool(news_context.get("items")),
         "answer": answer,
