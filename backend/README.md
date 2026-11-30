@@ -150,3 +150,8 @@ Use a password of at least 12 characters. Generate `AUTH_SECRET_KEY` independent
 - Set VAPID_SUBJECT to a valid mailto: or HTTPS contact identity. Push requires HTTPS in production (localhost is allowed for local development) and explicit browser permission.
 - Monitoring and thesis alerts are sent to subscribed devices. Expired provider endpoints (HTTP 404/410) are removed. Delivery is tracked per device; failed notifications can be retried up to five times. Existing in-app event history remains available.
 - Web Push is best-effort and depends on browser/OS notification settings, network availability, and provider delivery. It does not create a background market-data watcher.
+
+
+## Gemini Sequential Forecasting
+
+The frontend forecast workspace submits bounded jobs to `POST /api/v1/forecasts/llm/jobs`, polls job status, and retrieves persisted validated steps. Render orchestrates the job and calls a private Vercel serverless function for one Gemini step at a time. The Gemini API key and service token remain server-side in Vercel; Render holds only the function URL and service token. Enable with `FORECAST_GEMINI_ENABLED=true` on Render only after the Vercel function has `FORECAST_GEMINI_API_KEY` and `FORECAST_GEMINI_SERVICE_TOKEN`, and Render has `FORECAST_GEMINI_FUNCTION_URL` and the matching service token. Keep the database/environment kill switch and daily budget caps enabled. Jobs are experimental, use closed historical candles, validate each generated step, and never change risk approval or execute trades.
