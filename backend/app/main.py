@@ -121,7 +121,7 @@ async def market_candles(
     if fresh and len(cached) >= limit:
         all_candles = cached
     else:
-        fetch_limit = prefetch_limit(interval, limit)
+        fetch_limit = prefetch_limit(interval, limit, provider)
         try:
             if provider == "twelvedata":
                 incoming = await get_twelve_data_candles(symbol, interval=interval, limit=fetch_limit)
