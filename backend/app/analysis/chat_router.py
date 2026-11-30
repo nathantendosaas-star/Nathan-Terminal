@@ -14,7 +14,7 @@ from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.market_data.cache import read_cache
 from app.news.router import get_news
-from app.analysis.router import get_active_model
+from app.auth.router import get_setting, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,17 @@ router = APIRouter(prefix="/api/v1/analysis/chat", tags=["AI market chat"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_HISTORY_MESSAGES = 12
 GEMINI_GENERATION_CONFIG = {"maxOutputTokens": 1800}
+GEMINI_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+DEFAULT_MARKET_CHAT_MODEL = "gemini-3.5-flash-lite"
+
+
+def get_market_chat_model() -> str:
+    selected = get_setting("gemini_market_chat_model", DEFAULT_MARKET_CHAT_MODEL).strip()
+    return selected if selected in GEMINI_MODELS else DEFAULT_MARKET_CHAT_MODEL
+
+
+class ChatModelSelection(BaseModel):
+    model: Literal["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
 
 class ChatMessage(BaseModel):
@@ -35,6 +46,19 @@ class MarketChatRequest(BaseModel):
     interval: str = Field(default="1h", min_length=2, max_length=4)
     message: str = Field(min_length=1, max_length=2000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=MAX_HISTORY_MESSAGES)
+
+
+@router.get("/status")
+async def market_chat_status() -> dict:
+    return {"provider": "Google Gemini API", "configured": bool(os.getenv("GEMINI_API_KEY", "").strip()), "model": get_market_chat_model(), "market_chat_model": get_market_chat_model(), "models": list(GEMINI_MODELS)}
+
+
+@router.put("/model")
+async def select_market_chat_model(selection: ChatModelSelection) -> dict:
+    if not os.getenv("GEMINI_API_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="Gemini is not configured. Set GEMINI_API_KEY on the backend.")
+    set_setting("gemini_market_chat_model", selection.model)
+    return {"model": selection.model, "saved": True}
 
 
 def _normalize_symbol(symbol: str, provider: str) -> str:
@@ -335,7 +359,7 @@ async def market_chat(request: MarketChatRequest) -> dict:
     except HTTPException as exc:
         news_context = {"unavailable": True, "reason": exc.detail, "items": []}
 
-    model = get_active_model()
+    model = get_market_chat_model()
     history = request.history[-MAX_HISTORY_MESSAGES:]
     contents = []
     for message in history:
