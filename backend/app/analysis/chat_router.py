@@ -264,7 +264,7 @@ def _fallback_market_answer(symbol: str, market: dict, news_context: dict) -> st
         if previous and previous.get("close"):
             change = (float(latest["close"]) / float(previous["close"]) - 1) * 100
             direction = "up" if change > 0 else "down" if change < 0 else "unchanged"
-            lines.append(f"Compared with the previous daily close, BTC is {direction} {abs(change):.2f}%.")
+            lines.append(f"Compared with the previous daily close, {symbol} is {direction} {abs(change):.2f}%.")
     elif market.get("market_data_available"):
         change = market.get("change_from_previous_interval_percent")
         if change is not None:
