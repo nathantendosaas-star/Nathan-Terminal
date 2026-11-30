@@ -1,3 +1,5 @@
+import { authHeaders } from "./auth";
+
 export type Candle = {
   time: string;
   close_time: string;
@@ -43,7 +45,7 @@ export async function fetchCandles(
 ): Promise<CandleResponse> {
   const query = new URLSearchParams({ interval, limit: String(limit), provider });
   const response = await fetch(
-    `${API_BASE}/api/v1/markets/${encodeURIComponent(symbol)}/candles?${query.toString()}`,
+    `${API_BASE}/api/v1/markets/${encodeURIComponent(symbol)}/candles?${query.toString()}`,\n    { headers: authHeaders() },
   );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -80,7 +82,7 @@ export async function fetchForecast(
   predLen = 24,
 ): Promise<ForecastResponse> {
   const query = new URLSearchParams({ interval, provider, limit: "200", pred_len: String(predLen) });
-  const response = await fetch(`${API_BASE}/api/v1/forecasts/${encodeURIComponent(symbol)}?${query.toString()}`);
+  const response = await fetch(`${API_BASE}/api/v1/forecasts/${encodeURIComponent(symbol)}?${query.toString()}`, { headers: authHeaders() });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.detail || `Forecast request failed (${response.status}).`);
