@@ -63,7 +63,7 @@ async def _fetch_binance_safely(symbol: str, interval: str, limit: int) -> tuple
     try:
         candles = await asyncio.wait_for(
             get_binance_candles(symbol, interval=interval, limit=limit),
-            timeout=14.0,
+            timeout=30.0,
         )
         return candles, None, False
     except Exception as exc:
@@ -146,7 +146,7 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "recent_daily_ohlcv": daily_rows,
         "technical_indicators": calculate_technical_analysis(intraday) if intraday else None,
         "recent_intraday_candles": intraday[-12:],
-        "data_as_of_utc": (latest.get("close_time") or latest["time"]) if latest else datetime.now(timezone.utc).isoformat(),
+        "data_as_of_utc": latest["time"] if latest else datetime.now(timezone.utc).isoformat(),
     }
 
 def _system_instruction() -> str:
