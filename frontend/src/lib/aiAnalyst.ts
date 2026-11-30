@@ -50,6 +50,8 @@ export type MarketChatResponse = {
   model: string;
   generated_at: string;
   market_data_as_of: string;
+  market_data_available?: boolean;
+  market_data_warnings?: string[];
   news_fetched_at: string | null;
   news_available: boolean;
   answer: string;
