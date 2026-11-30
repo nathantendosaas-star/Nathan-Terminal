@@ -288,7 +288,7 @@ def _fallback_market_answer(symbol: str, market: dict, news_context: dict) -> st
     else:
         lines.append("No related RSS headlines were available in this response.")
     lines.append("This is a source-based market snapshot, not personalized investment advice.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _system_instruction() -> str:
