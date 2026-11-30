@@ -128,3 +128,13 @@ Market-data polling is session-scoped. The terminal starts with backend OHLCV po
 - Session records share the same Supabase PostgreSQL database and private `app` schema as the trade journal and monitoring history. Existing trade journal, monitoring events, and thesis reassessment records are not cleared when a session ends.
 - Session expiry is enforced on session API access. The running browser polls status every 15 seconds and clears market polling when expiry is observed. If the browser is closed, it has no active client subscription to clean up.
 - Sessions describe the app's REST polling subscriptions; they do not create a continuous server-side WebSocket feed. The terminal is still manual research only and never places broker orders.
+
+
+### Gemini AI Workspace
+
+Open **AI Workspace** from the left navigation. It has two distinct modes:
+
+- **General Agent** — conversational instrument-aware chat for RSS news summaries, current available candle values, daily price history, technical context, and follow-up questions. Context is fetched when a message is sent; it does not require a running eight-hour market session.
+- **Forecast LLM** — the separate experimental sequential Gemini forecasting job. It has its own job lifecycle, horizon control, and result display. It does not share General Agent chat history.
+
+The General Agent and Forecast LLM controls are visible as two mode buttons. Switching modes preserves the separate mode state. Gemini API requests include the terminal's signed bearer token when password protection is enabled.
