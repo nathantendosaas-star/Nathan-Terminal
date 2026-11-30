@@ -14,6 +14,7 @@ from app.market_data.cache import cache_is_fresh, ensure_cache_schema, prefetch_
 from app.forecasting.router import router as forecasting_router
 from app.forecasting.jobs_router import router as llm_forecast_jobs_router
 from app.analysis.router import router as analysis_router
+from app.analysis.chat_router import router as analysis_chat_router
 from app.trading.router import router as trading_router
 from app.monitoring.router import router as monitoring_router
 from app.news.router import router as news_router
@@ -27,6 +28,7 @@ app = FastAPI(title="Nathan Terminal API", version="0.4.0", description="Persona
 app.include_router(llm_forecast_jobs_router)
 app.include_router(forecasting_router)
 app.include_router(analysis_router)
+app.include_router(analysis_chat_router)
 app.include_router(trading_router)
 app.include_router(monitoring_router)
 app.include_router(news_router)
