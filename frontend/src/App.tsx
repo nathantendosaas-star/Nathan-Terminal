@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchCandles, fetchForecast, type Candle, type ForecastResponse, type TechnicalAnalysis } from "./lib/marketData";
-import { Activity, BarChart3, BrainCircuit, BriefcaseBusiness, CandlestickChart, ChevronDown, CircleHelp, Command, Compass, Globe2, LayoutDashboard, Menu, Newspaper, Settings2, ShieldCheck, Star, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Activity, BarChart3, BrainCircuit, BriefcaseBusiness, CandlestickChart, ChevronDown, CircleHelp, Command, Compass, Globe2, LayoutDashboard, Menu, Newspaper, Settings2, ShieldCheck, Star, TrendingUp, X } from "lucide-react";
 import MarketChart from "./components/MarketChart";
 import TradingViewMarketOverview from "./components/TradingViewMarketOverview";
 import { connectBinanceKlineStream } from "./lib/binanceStream";
