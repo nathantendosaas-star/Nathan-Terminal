@@ -95,11 +95,11 @@ async def overview() -> dict[str, str]:
     return {
         "mode": "research_only",
         "market_data": "binance_and_twelve_data",
-        "forecast_model": "kronos_mini_optional",
+        "forecast_model": "gemini_sequential",
         "ai_analyst": "gemini_optional",
         "trade_desk": "manual_only",
         "session_max_duration_hours": "8",
-        "message": "Market data, Kronos-mini forecasts, Gemini analysis, and a manual-only trade desk are available; no broker execution is enabled.",
+        "message": "Market data, server-gated sequential Gemini forecasts, Gemini analysis, and a manual-only trade desk are available; no broker execution is enabled.",
     }
 
 
