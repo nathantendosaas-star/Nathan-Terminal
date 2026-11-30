@@ -2,6 +2,7 @@
 
 Only public market data is requested; no API key or trading permission is needed.
 """
+import asyncio
 from datetime import datetime, timezone
 import logging
 import re
@@ -31,13 +32,13 @@ async def _get_binance_page(client: httpx.AsyncClient, params: dict[str, Any]) -
     last_status: int | None = None
     for url in BINANCE_KLINES_URLS:
         try:
-            response = await client.get(url, params=params)
+            response = await asyncio.wait_for(client.get(url, params=params), timeout=3.5)
             response.raise_for_status()
             payload = response.json()
             if not isinstance(payload, list):
                 raise HTTPException(status_code=502, detail="Binance returned an unexpected candle payload.")
             return payload
-        except httpx.TimeoutException:
+        except (httpx.TimeoutException, asyncio.TimeoutError):
             timed_out += 1
             logger.warning("Binance market-data edge timed out: host=%s", url.split("/")[2])
         except httpx.HTTPStatusError as exc:
@@ -89,7 +90,7 @@ async def get_binance_candles(symbol: str, interval: str = "1h", limit: int = 10
         payload = []
         remaining = limit
         end_time = None
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
             batches = []
             while remaining > 0:
                 page_limit = min(1000, remaining)
