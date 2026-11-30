@@ -21,7 +21,6 @@ type Props = {
   provider: "binance" | "twelvedata";
   timeframe: string;
   historicalCandles: Candle[];
-  isLive: boolean;
 };
 
 export default function LlmForecastPanel({
@@ -29,7 +28,6 @@ export default function LlmForecastPanel({
   provider,
   timeframe,
   historicalCandles,
-  isLive,
 }: Props) {
   const [serviceStatus, setServiceStatus] = useState<LlmForecastServiceStatus | null>(null);
   const [job, setJob] = useState<LlmForecastJob | null>(null);
@@ -222,7 +220,7 @@ export default function LlmForecastPanel({
 
         <button
           className="outline-btn"
-          disabled={!isEnabled || !isSupportedTimeframe || submitting || isRunning || !isLive}
+          disabled={!isEnabled || !isSupportedTimeframe || submitting || isRunning}
           onClick={startJob}
         >
           {submitting ? "Starting..." : isRunning ? `Running (${job?.completed_steps}/${job?.horizon})...` : "Run LLM forecast"}
