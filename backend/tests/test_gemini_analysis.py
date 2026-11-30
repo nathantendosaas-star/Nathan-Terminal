@@ -16,9 +16,9 @@ class GeminiAnalysisTests(unittest.TestCase):
         self.assertIn("Never issue personalized investment advice", prompt)
         self.assertIn("2026-01-01", prompt)
 
-    def test_model_catalog_uses_current_flash_models(self):
-        self.assertEqual(DEFAULT_GEMINI_MODEL, "gemini-3.8-flash")
-        self.assertEqual(GEMINI_MODELS, ("gemini-3.8-flash", "gemini-3.6-flash"))
+    def test_model_catalog_uses_only_the_two_supported_flash_models(self):
+        self.assertEqual(DEFAULT_GEMINI_MODEL, "gemini-3.6-flash")
+        self.assertEqual(GEMINI_MODELS, ("gemini-3.6-flash", "gemini-3.5-flash-lite"))
 
     def test_model_selection_is_persisted_and_reported_by_backend(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
@@ -27,11 +27,18 @@ class GeminiAnalysisTests(unittest.TestCase):
         }):
             client = TestClient(app)
             try:
-                selected = client.put("/api/v1/analysis/model", json={"model": "gemini-3.6-flash"})
+                selected = client.put("/api/v1/analysis/model", json={"model": "gemini-3.5-flash-lite"})
                 self.assertEqual(selected.status_code, 200)
                 status = client.get("/api/v1/analysis/status")
-                self.assertEqual(status.json()["model"], "gemini-3.6-flash")
-                self.assertEqual(status.json()["models"], ["gemini-3.8-flash", "gemini-3.6-flash"])
+                self.assertEqual(status.json()["ai_analyst_model"], "gemini-3.5-flash-lite")
+                self.assertEqual(status.json()["models"], ["gemini-3.6-flash", "gemini-3.5-flash-lite"])
+                chat_selected = client.put("/api/v1/analysis/chat/model", json={"model": "gemini-3.6-flash"})
+                self.assertEqual(chat_selected.status_code, 200)
+                chat_status = client.get("/api/v1/analysis/chat/status")
+                self.assertEqual(chat_status.json()["market_chat_model"], "gemini-3.6-flash")
+                self.assertEqual(client.get("/api/v1/analysis/status").json()["ai_analyst_model"], "gemini-3.5-flash-lite")
+                self.assertEqual(client.get("/api/v1/analysis/chat/status").json()["market_chat_model"], "gemini-3.6-flash")
+                self.assertEqual(client.put("/api/v1/analysis/model", json={"model": "gemini-3.8-flash"}).status_code, 422)
             finally:
                 client.close()
 
