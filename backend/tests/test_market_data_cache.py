@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
-from app.market_data.cache import cache_is_fresh, merge_candles, prefetch_limit
+from app.market_data.cache import cache_is_fresh, merge_candles, prefetch_limit, refresh_fetch_limit
 
 def candle(stamp, close=1.0):
     return {"time": stamp.isoformat(), "close_time": (stamp + timedelta(minutes=1)).isoformat(), "open": close, "high": close, "low": close, "close": close, "volume": 1.0}
@@ -13,6 +13,10 @@ class MarketCandleCacheTests(unittest.TestCase):
     def test_prefetch_is_bounded_for_one_minute(self):
         self.assertEqual(prefetch_limit("1m", 100, "binance"), 10080)
         self.assertEqual(prefetch_limit("1m", 100, "twelvedata"), 5000)
+
+    def test_cached_refresh_fetches_only_latest_bars(self):
+        self.assertEqual(refresh_fetch_limit("1m", 100, "binance", 10080), 3)
+        self.assertEqual(refresh_fetch_limit("1h", 500, "binance", 168), 500)
 
     def test_merge_deduplicates_and_keeps_rolling_seven_days(self):
         now = datetime(2026, 11, 30, tzinfo=timezone.utc)
