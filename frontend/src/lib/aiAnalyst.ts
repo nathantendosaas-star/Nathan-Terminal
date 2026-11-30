@@ -28,7 +28,7 @@ export async function requestGeminiAnalysis(
 ): Promise<GeminiAnalysisResponse> {
   const response = await fetch(`${API_BASE}/api/v1/analysis`, {
     method: "POST",
-    headers: {"Content-Type":"application/json"},
+    headers: {"Content-Type":"application/json", ...authHeaders()},
     body: JSON.stringify({symbol, interval, provider, question}),
   });
   if (!response.ok) {
