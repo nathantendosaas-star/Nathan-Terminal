@@ -73,7 +73,7 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
       const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {
         const response = await fetch("/api/v1/push/unsubscribe", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
           body: JSON.stringify({ endpoint: subscription.endpoint }),
         });
         if (!response.ok) throw new Error("Unable to remove this device from the notification list.");
