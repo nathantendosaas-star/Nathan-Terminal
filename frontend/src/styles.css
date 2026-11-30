@@ -193,3 +193,26 @@
  .market-chat-composer .primary-btn{width:100%}
  .market-chat-data-meta{flex-direction:column;align-items:flex-start}
 }
+
+
+/* Unified Gemini workspace mode selector */
+.page-ai-workspace .metric-grid,
+.page-ai-workspace .dashboard-grid,
+.page-ai-workspace .technical-panel,
+.page-ai-workspace .bottom-grid,
+.page-ai-workspace .ai-analyst-panel{display:none}
+.ai-workspace{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ai-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:7px;background:#0b1219;border:1px solid #263442;border-radius:10px}
+.ai-mode-button{display:grid;grid-template-columns:22px 1fr;grid-template-rows:auto auto;align-items:center;column-gap:10px;row-gap:4px;text-align:left;padding:14px 16px;border:1px solid transparent;border-radius:7px;background:transparent;color:#a9b8c8;font:600 13px 'Space Grotesk';cursor:pointer;min-width:0}
+.ai-mode-button>svg{grid-row:1 / span 2;color:#8295a8}
+.ai-mode-button>span{font:9px 'DM Mono';color:#75869a;letter-spacing:.03em}
+.ai-mode-button:hover{background:#111d27;color:#e1eaf2}
+.ai-mode-button.active{background:#14271f;border-color:#34775e;color:#8de0bf;box-shadow:inset 0 0 0 1px #34775e33}
+.ai-mode-button.active>svg{color:#75dcb6}
+.ai-mode-button.active>span{color:#83bda7}
+.ai-forecast-mode{min-width:0}
+.ai-forecast-mode .llm-forecast-section{margin-top:12px!important}
+@media(max-width:620px){
+ .ai-mode-switch{grid-template-columns:1fr;gap:6px}
+ .ai-mode-button{padding:12px}
+}
