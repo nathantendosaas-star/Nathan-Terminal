@@ -6,6 +6,10 @@ type Props = {
   symbol: string;
   provider: "binance" | "twelvedata";
   interval: string;
+  model: "gemini-3.6-flash" | "gemini-3.5-flash-lite";
+  modelSaving: boolean;
+  modelError: string;
+  onModelChange: (model: "gemini-3.6-flash" | "gemini-3.5-flash-lite") => void;
 };
 
 const STARTERS = [
@@ -15,7 +19,7 @@ const STARTERS = [
   "Explain the latest price move in simple terms.",
 ];
 
-export default function MarketChat({ symbol, provider, interval }: Props) {
+export default function MarketChat({ symbol, provider, interval, model, modelSaving, modelError, onModelChange }: Props) {
   const [messages, setMessages] = useState<MarketChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -70,8 +74,12 @@ export default function MarketChat({ symbol, provider, interval }: Props) {
       </p>
       <div className="ai-context">
         <span>{symbol}</span><span>{provider === "binance" ? "Binance Spot" : "Twelve Data"}</span>
-        <span>{interval} context</span><span>ACTIVE MODEL · {lastContext?.model || "SELECTED IN SETTINGS"}</span>
+        <span>{interval} context</span><span>ACTIVE MODEL · {lastContext?.model || model}</span>
       </div>
+      <label className="ai-question-label" htmlFor="market-chat-model">GENERAL AGENT MODEL</label>
+      <select id="market-chat-model" className="gemini-model-select" value={model} disabled={modelSaving} onChange={event => onModelChange(event.target.value as Props["model"])}><option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite · Default</option><option value="gemini-3.6-flash">Gemini 3.6 Flash</option></select>
+      {modelSaving && <small role="status">Saving Market Chat model…</small>}
+      {modelError && <div className="analysis-empty error" role="alert">{modelError}</div>}
       <div className="market-chat-transcript" aria-live="polite">
         {messages.length === 0 && (
           <div className="market-chat-welcome">
