@@ -1,4 +1,5 @@
 """Gemini-powered market research endpoint. The API key remains server-side."""
+from datetime import datetime, timezone
 import os
 from typing import Literal
 
