@@ -5,7 +5,8 @@ type Service = { name: string; detail: string; state: ServiceState };
 const API = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 async function readStatus(path: string) {
-  const response = await fetch(`${API}${path}`);
+  const token = sessionStorage.getItem("nt_access_token") || "";
+  const response = await fetch(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
