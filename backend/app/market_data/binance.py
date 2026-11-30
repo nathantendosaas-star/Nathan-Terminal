@@ -27,8 +27,8 @@ async def get_binance_candles(symbol: str, interval: str = "1h", limit: int = 10
         raise HTTPException(status_code=422, detail="Invalid symbol. Use a pair such as BTCUSDT.")
     if interval not in ALLOWED_INTERVALS:
         raise HTTPException(status_code=422, detail=f"Unsupported interval: {interval}.")
-    if not 1 <= limit <= 500:
-        raise HTTPException(status_code=422, detail="Limit must be between 1 and 500.")
+    if not 1 <= limit <= 1000:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 1000.")
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
