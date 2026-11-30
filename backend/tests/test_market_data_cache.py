@@ -17,7 +17,7 @@ class MarketCandleCacheTests(unittest.TestCase):
     def test_cached_refresh_fetches_only_latest_bars(self):
         now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
         cached = [candle(now - timedelta(minutes=1))]
-        self.assertEqual(refresh_fetch_limit("1m", 1, "binance", cached, now=now), 3)
+        self.assertEqual(refresh_fetch_limit("1m", 1, "binance", cached, now=now), 4)
         self.assertEqual(refresh_fetch_limit("1m", 1, "binance", [candle(now - timedelta(hours=8))], now=now), 483)
         self.assertEqual(refresh_fetch_limit("1h", 500, "binance", cached, now=now), 500)
 
