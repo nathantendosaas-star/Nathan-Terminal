@@ -21,6 +21,14 @@ def prefetch_limit(interval: str, requested_limit: int, provider: str = "binance
     seven_day_bars = (CACHE_DAYS * 24 * 60 + minutes - 1) // minutes
     return min(MAX_PREFETCH_CANDLES.get(provider, 1000), max(requested_limit, seven_day_bars))
 
+def refresh_fetch_limit(interval: str, requested_limit: int, provider: str, cached_count: int) -> int:
+    """Use a full prefetch only when history is missing; otherwise fetch the latest few bars."""
+    full_limit = prefetch_limit(interval, requested_limit, provider)
+    if cached_count >= requested_limit:
+        return min(3, full_limit)
+    return full_limit
+
+
 def merge_candles(existing: list[dict[str, Any]], incoming: list[dict[str, Any]], *, interval: str = "1h", now: datetime | None = None) -> list[dict[str, Any]]:
     current = now or datetime.now(timezone.utc)
     retention_days = 49 if interval == "1w" else (365 * 7 if interval == "1M" else CACHE_DAYS)
