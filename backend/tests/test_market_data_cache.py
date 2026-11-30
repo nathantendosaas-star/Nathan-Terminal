@@ -11,7 +11,8 @@ class MarketCandleCacheTests(unittest.TestCase):
         self.assertEqual(prefetch_limit("15m", 100), 672)
 
     def test_prefetch_is_bounded_for_one_minute(self):
-        self.assertEqual(prefetch_limit("1m", 100), 1000)
+        self.assertEqual(prefetch_limit("1m", 100, "binance"), 10080)
+        self.assertEqual(prefetch_limit("1m", 100, "twelvedata"), 5000)
 
     def test_merge_deduplicates_and_keeps_rolling_seven_days(self):
         now = datetime(2026, 11, 30, tzinfo=timezone.utc)
