@@ -23,6 +23,13 @@ class MarketCandleCacheTests(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual(merged[0]["close"], 11)
 
+    def test_weekly_and_monthly_cache_keep_timeframe_relevant_history(self):
+        now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        weekly = candle(now - timedelta(days=30))
+        monthly = candle(now - timedelta(days=60))
+        self.assertEqual(len(merge_candles([], [weekly], interval="1w", now=now)), 1)
+        self.assertEqual(len(merge_candles([], [monthly], interval="1M", now=now)), 1)
+
     def test_cache_freshness(self):
         now = datetime(2026, 11, 30, tzinfo=timezone.utc)
         self.assertTrue(cache_is_fresh(now - timedelta(seconds=30), now=now))
