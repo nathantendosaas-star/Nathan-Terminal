@@ -1,14 +1,15 @@
 # Nathan Terminal
 
-A personal financial intelligence and trading analysis terminal combining live market data, technical analysis, Kronos-mini forecasting, Gemini-assisted research, and a deterministic risk engine with a manual-only Trade Desk.
+A cloud-hosted personal financial intelligence terminal with TradingView charts, cached provider OHLCV for quantitative analysis, Gemini-assisted research and forecasting, instrument-specific news, and a deterministic risk engine with a manual-only Trade Desk.
 
 ## Current capabilities
 
 - [x] React + TypeScript + Vite frontend and FastAPI backend
 - [x] Binance crypto and Twelve Data traditional-market OHLCV adapters
 - [x] RSI, MACD, EMA/SMA, ATR, swing support/resistance, and market-structure calculations
-- [x] Interactive candlestick chart, volume, market selector, and timeframe controls
-- [x] Optional Kronos-mini candle forecasting
+- [x] TradingView Advanced Chart embed for interactive live charting
+- [ ] Persistent seven-day OHLCV cache by provider, symbol, and timeframe (implementation in progress)
+- [x] Gemini sequential forecasting pipeline (requires server-side configuration and explicit enablement)
 - [x] Optional Gemini AI research analyst
 - [x] Deterministic risk validation and manual trade journal
 - [x] Google News RSS aggregation and search
@@ -72,7 +73,7 @@ GET /api/v1/markets/AAPL/candles?interval=1h&limit=100&provider=twelvedata
 GET /api/v1/markets/EUR%2FUSD/candles?interval=1h&limit=100&provider=twelvedata
 ```
 
-The API returns UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. The dashboard refreshes through REST polling, not a WebSocket stream. Portfolio metrics and watchlist values remain illustrative placeholders.
+The API returns normalized UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. TradingView is used for the embedded chart display; its embedded widget is not treated as a supported candle-data API. Backend OHLCV remains the source for indicators, research and forecasts. Market-data caching is being introduced separately. Watchlist quotes and portfolio metrics are being migrated from placeholders to provider-backed and journal-derived values.
 
 ## Optional integrations
 
@@ -103,10 +104,10 @@ The Thesis Review workspace reassesses open trade theses against fresh provider 
 
 ## Architecture
 
-- **Frontend:** React, TypeScript, Vite, lightweight-charts, Nginx
+- **Frontend:** React, TypeScript, Vite, TradingView Advanced Chart embed, Nginx
 - **Backend:** Python, FastAPI, Pydantic, httpx
 - **Market data:** Binance public REST API and Twelve Data
-- **Forecasting:** optional Kronos-mini
+- **Forecasting:** sequential Gemini forecasts via private Vercel function
 - **AI research:** optional Gemini
 - **Trade desk:** deterministic risk engine and PostgreSQL journal
 
@@ -117,7 +118,7 @@ This is a research and decision-support tool, not an automated trading bot. The 
 
 ## Session lifecycle
 
-Market-data polling is session-scoped. The terminal starts with polling paused; use **Start 8h session** to activate the six-symbol subscription set (BTCUSDT, ETHUSDT, SOLUSDT, NVDA, AAPL, GOOGL). The selected candle timeframe is fixed for the session. The browser refreshes the selected symbol every 60 seconds and checks session expiry every 15 seconds. Stopping or expiry tears down the polling interval; no WebSocket or provider stream is left running in the backend.
+Market-data polling is session-scoped. The terminal starts with backend OHLCV polling paused; TradingView's embedded chart remains independent. Use **Start 8h session** to activate backend market-data requests for the selected instrument and timeframe. The browser checks session expiry every 15 seconds. Stopping or expiry disables backend candle requests and tears down the Binance WebSocket or polling interval; no provider stream is left running in the backend.
 
 - `GET /api/v1/sessions/current` — current active session or no active session.
 - `POST /api/v1/sessions/start` — starts one session with an 8-hour hard maximum; only one active session is allowed.
