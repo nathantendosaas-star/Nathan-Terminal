@@ -21,12 +21,22 @@ def prefetch_limit(interval: str, requested_limit: int, provider: str = "binance
     seven_day_bars = (CACHE_DAYS * 24 * 60 + minutes - 1) // minutes
     return min(MAX_PREFETCH_CANDLES.get(provider, 1000), max(requested_limit, seven_day_bars))
 
-def refresh_fetch_limit(interval: str, requested_limit: int, provider: str, cached_count: int) -> int:
-    """Use a full prefetch only when history is missing; otherwise fetch the latest few bars."""
+def refresh_fetch_limit(interval: str, requested_limit: int, provider: str, cached: list[dict[str, Any]], *, now: datetime | None = None) -> int:
+    """Prefetch history once, then fetch only bars missing since the newest cached candle."""
     full_limit = prefetch_limit(interval, requested_limit, provider)
-    if cached_count >= requested_limit:
+    if len(cached) < requested_limit or not cached:
+        return full_limit
+    minutes = INTERVAL_MINUTES.get(interval)
+    if minutes is None:
         return min(3, full_limit)
-    return full_limit
+    current = now or datetime.now(timezone.utc)
+    last = datetime.fromisoformat(str(cached[-1]["time"]).replace("Z", "+00:00"))
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    elapsed_minutes = max(0.0, (current - last.astimezone(timezone.utc)).total_seconds() / 60)
+    missing_bars = int(elapsed_minutes // minutes) + 1
+    provider_cap = MAX_PREFETCH_CANDLES.get(provider, 1000)
+    return min(provider_cap, max(3, missing_bars + 2))
 
 
 def merge_candles(existing: list[dict[str, Any]], incoming: list[dict[str, Any]], *, interval: str = "1h", now: datetime | None = None) -> list[dict[str, Any]]:
