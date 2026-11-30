@@ -1,3 +1,5 @@
+import { authHeaders } from "./auth";
+
 export type GeminiAnalysisResponse = {
   symbol: string;
   interval: string;
@@ -13,7 +15,7 @@ export type GeminiAnalysisResponse = {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
 export async function fetchGeminiStatus(): Promise<{configured:boolean;model:string;provider:string;models:string[]}> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis/status`);
+  const response = await fetch(`${API_BASE}/api/v1/analysis/status`, { headers: authHeaders() });
   if (!response.ok) throw new Error(`AI Analyst status unavailable (${response.status}).`);
   return response.json();
 }
@@ -37,7 +39,7 @@ export async function requestGeminiAnalysis(
 }
 
 export async function selectGeminiModel(model: "gemini-3.8-flash" | "gemini-3.6-flash"): Promise<string> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis/model`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({model})});
+  const response = await fetch(`${API_BASE}/api/v1/analysis/model`, {method:"PUT",headers:{"Content-Type":"application/json", ...authHeaders()},body:JSON.stringify({model})});
   if (!response.ok) { const body=await response.json().catch(()=>null); throw new Error(body?.detail || `Unable to change Gemini model (${response.status}).`); }
   const result=await response.json() as {model:string}; return result.model;
 }
@@ -65,7 +67,7 @@ export async function sendMarketChatMessage(
 ): Promise<MarketChatResponse> {
   const response = await fetch(`${API_BASE}/api/v1/analysis/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12) }),
   });
   if (!response.ok) {
