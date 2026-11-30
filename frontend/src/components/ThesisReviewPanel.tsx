@@ -1,3 +1,4 @@
+import { authHeaders } from "../lib/auth";
 import { useEffect, useState } from "react";
 
 type Trade = { id: number; symbol: string; direction: string; entry_price: number; status: string };
@@ -17,14 +18,14 @@ export default function ThesisReviewPanel() {
   const [busy, setBusy] = useState(false);
   const selected = trades.find(t => String(t.id) === tradeId);
   const loadTrades = async () => {
-    const response = await fetch("/api/v1/trading/trades?status=OPEN");
+    const response = await fetch("/api/v1/trading/trades?status=OPEN", { headers: authHeaders() });
     if (!response.ok) throw new Error("Unable to load open trades.");
     const items: Trade[] = await response.json();
     setTrades(items);
     if (!tradeId && items.length) setTradeId(String(items[0].id));
   };
   const loadHistory = async (id: string) => {
-    const response = await fetch(`/api/v1/thesis/trades/${id}/history`);
+    const response = await fetch(`/api/v1/thesis/trades/${id}/history`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Unable to load thesis history.");
     const data: History = await response.json();
     setHistory(data);
@@ -43,7 +44,7 @@ export default function ThesisReviewPanel() {
     setBusy(true); setMessage(""); setReview(null);
     try {
       const response = await fetch(`/api/v1/thesis/trades/${tradeId}/reassess`, {
-        method: "POST", headers: {"Content-Type":"application/json"},
+        method: "POST", headers: {"Content-Type":"application/json", ...authHeaders()},
         body: JSON.stringify({original_thesis: originalThesis || null, original_analysis: originalAnalysis || null, provider, interval, include_news: true}),
       });
       const body = await response.json();
