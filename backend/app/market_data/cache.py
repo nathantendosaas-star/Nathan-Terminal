@@ -21,9 +21,10 @@ def prefetch_limit(interval: str, requested_limit: int, provider: str = "binance
     seven_day_bars = (CACHE_DAYS * 24 * 60 + minutes - 1) // minutes
     return min(MAX_PREFETCH_CANDLES.get(provider, 1000), max(requested_limit, seven_day_bars))
 
-def merge_candles(existing: list[dict[str, Any]], incoming: list[dict[str, Any]], *, now: datetime | None = None) -> list[dict[str, Any]]:
+def merge_candles(existing: list[dict[str, Any]], incoming: list[dict[str, Any]], *, interval: str = "1h", now: datetime | None = None) -> list[dict[str, Any]]:
     current = now or datetime.now(timezone.utc)
-    cutoff = current - timedelta(days=CACHE_DAYS)
+    retention_days = 49 if interval == "1w" else (365 * 7 if interval == "1M" else CACHE_DAYS)
+    cutoff = current - timedelta(days=retention_days)
     by_time: dict[str, dict[str, Any]] = {}
     for candle in [*existing, *incoming]:
         stamp = datetime.fromisoformat(str(candle["time"]).replace("Z", "+00:00"))
@@ -48,7 +49,7 @@ def read_cache(provider: str, symbol: str, interval: str) -> tuple[list[dict[str
 
 def write_cache(provider: str, symbol: str, interval: str, candles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     existing, _ = read_cache(provider, symbol, interval)
-    merged = merge_candles(existing, candles)
+    merged = merge_candles(existing, candles, interval=interval)
     payload = json.dumps(merged, separators=(",", ":"), allow_nan=False)
     with connect() as conn:
         conn.execute("""INSERT INTO market_candle_cache (provider,symbol,interval,candles_json,fetched_at) VALUES (?,?,?,?,?) ON CONFLICT (provider,symbol,interval) DO UPDATE SET candles_json=EXCLUDED.candles_json, fetched_at=EXCLUDED.fetched_at""", (provider, symbol, interval, payload, datetime.now(timezone.utc).isoformat()))
