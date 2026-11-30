@@ -1,6 +1,7 @@
+import { authHeaders } from "./auth";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 async function request<T>(path:string, init?:RequestInit):Promise<T>{
- const response=await fetch(`${API_BASE}${path}`,{...init,headers:{"Content-Type":"application/json",...(init?.headers||{})}});
+ const response=await fetch(`${API_BASE}${path}`,{...init,headers:{"Content-Type":"application/json",...authHeaders(),...(init?.headers||{})}});
  if(!response.ok){const body=await response.json().catch(()=>null);throw new Error(typeof body?.detail==="string"?body.detail:body?.detail?.message||`Trade Desk request failed (${response.status}).`);}
  return response.json() as Promise<T>;
 }

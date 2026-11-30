@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
+from app.market_data.cache import read_cache
 from app.news.router import get_news
 from app.analysis.router import get_active_model
 
@@ -57,24 +58,147 @@ async def _fetch_twelve_data_safely(symbol: str, interval: str, limit: int) -> t
         return [], f"Twelve Data {interval} candles are temporarily unavailable."
 
 
-async def _market_context(symbol: str, provider: str, interval: str) -> dict:
-    warnings: list[str] = []
-    if provider == "twelvedata":
-        # Request both series independently. A timeout in one must not discard the
-        # other series or prevent the conversational model from answering.
-        (intraday, intraday_error), (daily, daily_error) = await asyncio.gather(
-            _fetch_twelve_data_safely(symbol, interval, 72),
-            _fetch_twelve_data_safely(symbol, "1d", 5),
+async def _fetch_binance_safely(symbol: str, interval: str, limit: int) -> tuple[list[dict], str | None, bool]:
+    """Keep chat available through Binance outages by using explicitly stale cached candles."""
+    try:
+        candles = await asyncio.wait_for(
+            get_binance_candles(symbol, interval=interval, limit=limit),
+            timeout=30.0,
         )
-        warnings.extend(error for error in (intraday_error, daily_error) if error)
-        source = "Twelve Data"
-    else:
-        intraday = await get_binance_candles(symbol, interval=interval, limit=72)
-        daily = await get_binance_candles(symbol, interval="1d", limit=5)
-        source = "Binance Spot"
+        return candles, None, False
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            reason = f"Binance {interval} candles unavailable (HTTP {exc.status_code})."
+        elif isinstance(exc, asyncio.TimeoutError):
+            reason = f"Binance {interval} candle request timed out."
+        else:
+            logger.warning("Binance %s context unavailable: %s", interval, type(exc).__name__)
+            reason = f"Binance {interval} candles are temporarily unavailable."
+        try:
+            cached, fetched_at = read_cache("binance", symbol, interval)
+        except Exception as cache_exc:
+            logger.warning("Binance cache read failed: %s", type(cache_exc).__name__)
+            cached, fetched_at = [], None
+        if cached:
+            age = f" (cache fetched {fetched_at.isoformat()})" if fetched_at else ""
+            return cached[-limit:], reason + " Using the last cached candles" + age + ".", True
+        return [], reason, False
 
-    # If the selected intraday interval failed but daily candles arrived, use the
-    # daily series as a clearly-labelled fallback rather than fabricating values.
+
+async def _fetch_yahoo_daily(symbol: str, limit: int = 5) -> tuple[list[dict], str | None]:
+    """Read-only daily OHLC fallback from Yahoo Finance when primary market APIs fail."""
+    normalized = symbol.upper().replace("/", "").replace("-", "")
+    if normalized.endswith("USDT"):
+        yahoo_symbol = f"{normalized[:-4]}-USD"
+    elif normalized.endswith("USD") and len(normalized) > 3:
+        yahoo_symbol = f"{normalized[:-3]}-USD"
+    else:
+        yahoo_symbol = normalized
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0), headers={"User-Agent": "NathanTerminal/1.0"}) as client:
+            response = await client.get(url, params={"range": "7d", "interval": "1d"})
+            response.raise_for_status()
+            payload = response.json()
+        result = (payload.get("chart", {}).get("result") or [None])[0]
+        if not isinstance(result, dict):
+            return [], "Yahoo Finance did not return a daily quote for this symbol."
+        timestamps = result.get("timestamp") or []
+        quote = ((result.get("indicators") or {}).get("quote") or [{}])[0]
+        rows = []
+        for index, stamp in enumerate(timestamps):
+            try:
+                values = {key: (quote.get(key) or [])[index] for key in ("open", "high", "low", "close", "volume")}
+                if any(value is None for value in values.values()):
+                    continue
+                rows.append({
+                    "time": datetime.fromtimestamp(int(stamp), tz=timezone.utc).isoformat(),
+                    "open": float(values["open"]),
+                    "high": float(values["high"]),
+                    "low": float(values["low"]),
+                    "close": float(values["close"]),
+                    "volume": float(values["volume"] or 0),
+                })
+            except (IndexError, TypeError, ValueError, OverflowError):
+                continue
+        rows.sort(key=lambda candle: candle["time"])
+        return rows[-limit:], None if rows else "Yahoo Finance returned no valid daily candles."
+    except httpx.TimeoutException:
+        return [], "Yahoo Finance daily-price fallback timed out."
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("Yahoo Finance daily fallback unavailable: %s", type(exc).__name__)
+        return [], "Yahoo Finance daily-price fallback is temporarily unavailable."
+
+
+def _twelve_data_symbol(symbol: str) -> str:
+    """Convert common crypto quote pairs to Twelve Data's BASE/USD notation."""
+    normalized = symbol.strip().upper().replace("/", "").replace("-", "")
+    if normalized.endswith("USDT") and len(normalized) > 4:
+        return f"{normalized[:-4]}/USD"
+    if normalized.endswith("USD") and len(normalized) > 3:
+        return f"{normalized[:-3]}/USD"
+    return symbol.strip().upper()
+
+
+async def _fetch_market_series(
+    symbol: str, interval: str, limit: int, preferred_provider: str
+) -> tuple[list[dict], str, bool, list[str]]:
+    """Try both configured market-data providers for this symbol, then cache."""
+    providers = ("binance", "twelvedata") if preferred_provider == "binance" else ("twelvedata", "binance")
+    warnings: list[str] = []
+    for provider in providers:
+        try:
+            if provider == "binance":
+                candles, error, stale = await _fetch_binance_safely(symbol, interval, limit)
+            else:
+                candles, error = await _fetch_twelve_data_safely(_twelve_data_symbol(symbol), interval, limit)
+                stale = False
+                if error:
+                    try:
+                        cached, fetched_at = read_cache("twelvedata", _twelve_data_symbol(symbol), interval)
+                    except Exception as cache_exc:
+                        logger.warning("Twelve Data cache read failed: %s", type(cache_exc).__name__)
+                        cached, fetched_at = [], None
+                    if cached:
+                        candles = cached[-limit:]
+                        stale = True
+                        error = error + (
+                            f" Using the last cached Twelve Data candles ({fetched_at.isoformat()})."
+                            if fetched_at else " Using the last cached Twelve Data candles."
+                        )
+            if candles:
+                if error:
+                    warnings.append(error)
+                return candles, "Binance Spot" if provider == "binance" else "Twelve Data", stale, warnings
+            if error:
+                warnings.append(error)
+        except Exception as exc:
+            logger.warning("%s %s fallback failed: %s", provider, interval, type(exc).__name__)
+            warnings.append(f"{provider} could not provide {interval} candles.")
+
+    return [], "Unavailable", False, warnings
+
+
+async def _market_context(symbol: str, provider: str, interval: str) -> dict:
+    # Each interval has its own provider failover. A working daily endpoint must
+    # remain usable even if the selected intraday endpoint is unavailable.
+    (intraday, intraday_source, intraday_stale, intraday_warnings), (
+        daily, daily_source, daily_stale, daily_warnings
+    ) = await asyncio.gather(
+        _fetch_market_series(symbol, interval, 72, provider),
+        _fetch_market_series(symbol, "1d", 7, provider),
+    )
+    warnings = [*intraday_warnings, *daily_warnings]
+    if not daily:
+        yahoo_daily, yahoo_error = await _fetch_yahoo_daily(symbol, 7)
+        if yahoo_daily:
+            daily = yahoo_daily
+            daily_source = "Yahoo Finance daily fallback"
+            daily_stale = False
+            warnings.append("Primary market APIs were unavailable for daily candles; using Yahoo Finance daily OHLC data.")
+        elif yahoo_error:
+            warnings.append(yahoo_error)
+
     price_candles = intraday or daily
     latest = price_candles[-1] if price_candles else None
     previous = price_candles[-2] if len(price_candles) > 1 else None
@@ -90,8 +214,12 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
             "volume": candle["volume"],
             "change_percent_vs_previous_close": round((candle["close"] / previous_close - 1) * 100, 4) if previous_close else None,
         })
+    selected_source = intraday_source if intraday else daily_source
+    selected_stale = intraday_stale if intraday else daily_stale
     return {
-        "provider": source,
+        "provider": selected_source,
+        "intraday_provider": intraday_source if intraday else None,
+        "daily_provider": daily_source if daily else None,
         "symbol": _normalize_symbol(symbol, provider),
         "requested_interval": interval,
         "market_data_available": latest is not None,
@@ -100,9 +228,11 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "latest_price_timestamp_utc": latest["time"] if latest else None,
         "latest_price_interval_used": "requested interval" if intraday else ("1d fallback" if daily else None),
         "latest_price_note": (
+            "This is a STALE cached OHLCV candle close, not a live quote. Verify its timestamp before relying on it."
+            if latest and selected_stale else
             "This is the latest returned OHLCV candle close, not a guaranteed tick-by-tick quote."
             if latest and intraday else
-            "The requested intraday series was unavailable; this value is from the latest available daily candle."
+            "This is a daily OHLC candle close from a fallback provider, not a live tick quote."
             if latest else
             "No current market candle could be retrieved. Do not infer or invent a current price."
         ),
@@ -111,7 +241,7 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "recent_daily_ohlcv": daily_rows,
         "technical_indicators": calculate_technical_analysis(intraday) if intraday else None,
         "recent_intraday_candles": intraday[-12:],
-        "data_as_of_utc": datetime.now(timezone.utc).isoformat(),
+        "data_as_of_utc": latest["time"] if latest else datetime.now(timezone.utc).isoformat(),
     }
 
 def _system_instruction() -> str:
@@ -125,7 +255,7 @@ def _system_instruction() -> str:
         "from possible market implications. Never claim a headline caused a price move unless evidence establishes "
         "that. Quote prices with their instrument, provider, and timestamp. The latest candle close is not a "
         "tick-level live quote; say so. If data is stale, incomplete, missing, or unavailable, state that clearly. "
-        "Never invent prices, dates, headlines, sources, or market events. If market_data_available is false, explicitly say live/current price data could not be retrieved, but still answer any parts supported by RSS news or prior conversation. Do not refuse the entire response just because a market-data provider timed out. If only daily candles are available, clearly label the price as a daily-candle value and explain the requested intraday data was unavailable. If a question is unrelated to the selected "
+        "Never invent prices, dates, headlines, sources, or market events. Market data may come from Binance, Twelve Data, or Yahoo Finance daily fallback; identify the actual source and timestamp supplied in context. If market_data_available is false, explicitly say live/current price data could not be retrieved, but still answer any parts supported by RSS news or prior conversation. Do not refuse the entire response just because a market-data provider timed out. If only daily candles are available, clearly label the price as a daily-candle value and explain the requested intraday data was unavailable. If a question is unrelated to the selected "
         "instrument, explain the available context limitation. Do not give personalized investment advice, guaranteed "
         "predictions, or direct buy/sell instructions. Do not place trades. Be concise by default and answer the "
         "specific question rather than forcing a chart-analysis template."

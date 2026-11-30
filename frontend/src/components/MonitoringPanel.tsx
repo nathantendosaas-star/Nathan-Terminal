@@ -1,3 +1,4 @@
+import { authHeaders } from "../lib/auth";
 import { useEffect, useState } from "react";
 
 function decodeVapidKey(value: string): Uint8Array {
@@ -21,11 +22,11 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
   const [localSubscribed, setLocalSubscribed] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const refresh = async () => {
-    const [s, e] = await Promise.all([fetch("/api/v1/monitoring/status"), fetch("/api/v1/monitoring/events")]);
+    const [s, e] = await Promise.all([fetch("/api/v1/monitoring/status", { headers: authHeaders() }), fetch("/api/v1/monitoring/events", { headers: authHeaders() })]);
     if (!s.ok || !e.ok) throw new Error("Monitoring service unavailable.");
     setStatus(await s.json());
     setEvents(await e.json());
-    const push = await fetch("/api/v1/push/status");
+    const push = await fetch("/api/v1/push/status", { headers: authHeaders() });
     if (push.ok) { const p = await push.json(); setPushDevices(p.active_devices || 0); }
     setPermission("Notification" in window ? Notification.permission : "unsupported");
     if ("serviceWorker" in navigator) {
@@ -46,14 +47,14 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
       if (granted !== "granted") throw new Error(granted === "denied" ? "Notifications are blocked in browser settings. Allow notifications for this site, then try again." : "Notification permission was not granted.");
       const registration = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
-      const keyResponse = await fetch("/api/v1/push/public-key");
+      const keyResponse = await fetch("/api/v1/push/public-key", { headers: authHeaders() });
       const keyBody = await keyResponse.json();
       if (!keyResponse.ok) throw new Error(keyBody.detail || "Unable to load notification configuration.");
       const subscription = await registration.pushManager.getSubscription() || await registration.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: decodeVapidKey(keyBody.public_key) as BufferSource,
       });
       const response = await fetch("/api/v1/push/subscribe", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ ...subscription.toJSON(), device_name: navigator.userAgent.slice(0, 80) || "This device" }),
       });
       const body = await response.json();
@@ -72,7 +73,7 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
       const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {
         const response = await fetch("/api/v1/push/unsubscribe", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
           body: JSON.stringify({ endpoint: subscription.endpoint }),
         });
         if (!response.ok) throw new Error("Unable to remove this device from the notification list.");
@@ -101,7 +102,7 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
   };
   const retry = async (id: number) => {
     try {
-      const response = await fetch(`/api/v1/monitoring/events/${id}/retry`, { method: "POST" });
+      const response = await fetch(`/api/v1/monitoring/events/${id}/retry`, { method: "POST", headers: authHeaders() });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || "Retry failed.");
       setMessage(`Alert #${id}: ${body.delivery_status}.`); await refresh();
