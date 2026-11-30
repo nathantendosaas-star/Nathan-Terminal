@@ -45,7 +45,8 @@ export async function fetchCandles(
 ): Promise<CandleResponse> {
   const query = new URLSearchParams({ interval, limit: String(limit), provider });
   const response = await fetch(
-    `${API_BASE}/api/v1/markets/${encodeURIComponent(symbol)}/candles?${query.toString()}`,\n    { headers: authHeaders() },
+    `${API_BASE}/api/v1/markets/${encodeURIComponent(symbol)}/candles?${query.toString()}`,
+    { headers: authHeaders() },
   );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
