@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_binance_safely, _fetch_twelve_data_safely, _fetch_market_series, _market_context, _normalize_symbol, _system_instruction, _twelve_data_symbol
+from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fallback_market_answer, _fetch_binance_safely, _fetch_twelve_data_safely, _fetch_market_series, _market_context, _normalize_symbol, _system_instruction, _twelve_data_symbol
 
 
 class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -121,6 +121,24 @@ class MarketChatTests(unittest.TestCase):
     def test_gemini_38_generation_config_omits_unsupported_sampling_controls(self):
         self.assertEqual(GEMINI_GENERATION_CONFIG, {"maxOutputTokens": 1800})
         self.assertNotIn("temperature", GEMINI_GENERATION_CONFIG)
+
+    def test_fallback_market_answer_uses_real_daily_candles_and_labels_gemini_outage(self):
+        market = {
+            "provider": "Binance Spot",
+            "market_data_available": True,
+            "latest_available_price": 60100.0,
+            "data_as_of_utc": "2026-11-30T10:00:00+00:00",
+            "recent_daily_ohlcv": [
+                {"open": 59000.0, "high": 60500.0, "low": 58000.0, "close": 59500.0, "volume": 10.0},
+                {"open": 59500.0, "high": 61000.0, "low": 59000.0, "close": 60100.0, "volume": 12.0},
+            ],
+            "market_data_warnings": [],
+        }
+        answer = _fallback_market_answer("BTCUSDT", market, {"items": []})
+        self.assertIn("Gemini is temporarily unavailable", answer)
+        self.assertIn("60,100.00 USD", answer)
+        self.assertIn("up 1.01%", answer)
+        self.assertIn("not a live tick quote", answer)
 
     def test_system_instruction_separates_chat_from_forecasting(self):
         instruction = _system_instruction()
