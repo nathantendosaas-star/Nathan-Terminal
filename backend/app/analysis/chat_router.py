@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
+from app.market_data.cache import read_cache
 from app.news.router import get_news
 from app.analysis.router import get_active_model
 
@@ -57,8 +58,37 @@ async def _fetch_twelve_data_safely(symbol: str, interval: str, limit: int) -> t
         return [], f"Twelve Data {interval} candles are temporarily unavailable."
 
 
+async def _fetch_binance_safely(symbol: str, interval: str, limit: int) -> tuple[list[dict], str | None, bool]:
+    """Keep chat available through Binance outages by using explicitly stale cached candles."""
+    try:
+        candles = await asyncio.wait_for(
+            get_binance_candles(symbol, interval=interval, limit=limit),
+            timeout=14.0,
+        )
+        return candles, None, False
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            reason = f"Binance {interval} candles unavailable (HTTP {exc.status_code})."
+        elif isinstance(exc, asyncio.TimeoutError):
+            reason = f"Binance {interval} candle request timed out."
+        else:
+            logger.warning("Binance %s context unavailable: %s", interval, type(exc).__name__)
+            reason = f"Binance {interval} candles are temporarily unavailable."
+        try:
+            cached, fetched_at = read_cache("binance", symbol, interval)
+        except Exception as cache_exc:
+            logger.warning("Binance cache read failed: %s", type(cache_exc).__name__)
+            cached, fetched_at = [], None
+        if cached:
+            age = f" (cache fetched {fetched_at.isoformat()})" if fetched_at else ""
+            return cached[-limit:], reason + " Using the last cached candles" + age + ".", True
+        return [], reason, False
+
+
 async def _market_context(symbol: str, provider: str, interval: str) -> dict:
     warnings: list[str] = []
+    intraday_stale = False
+    daily_stale = False
     if provider == "twelvedata":
         # Request both series independently. A timeout in one must not discard the
         # other series or prevent the conversational model from answering.
@@ -69,8 +99,11 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         warnings.extend(error for error in (intraday_error, daily_error) if error)
         source = "Twelve Data"
     else:
-        intraday = await get_binance_candles(symbol, interval=interval, limit=72)
-        daily = await get_binance_candles(symbol, interval="1d", limit=5)
+        (intraday, intraday_error, intraday_stale), (daily, daily_error, daily_stale) = await asyncio.gather(
+            _fetch_binance_safely(symbol, interval, 72),
+            _fetch_binance_safely(symbol, "1d", 5),
+        )
+        warnings.extend(error for error in (intraday_error, daily_error) if error)
         source = "Binance Spot"
 
     # If the selected intraday interval failed but daily candles arrived, use the
@@ -100,6 +133,8 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "latest_price_timestamp_utc": latest["time"] if latest else None,
         "latest_price_interval_used": "requested interval" if intraday else ("1d fallback" if daily else None),
         "latest_price_note": (
+            "This is a STALE cached OHLCV candle close, not a live quote. Verify its timestamp before relying on it."
+            if latest and (intraday_stale if intraday else daily_stale) else
             "This is the latest returned OHLCV candle close, not a guaranteed tick-by-tick quote."
             if latest and intraday else
             "The requested intraday series was unavailable; this value is from the latest available daily candle."
@@ -111,7 +146,7 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "recent_daily_ohlcv": daily_rows,
         "technical_indicators": calculate_technical_analysis(intraday) if intraday else None,
         "recent_intraday_candles": intraday[-12:],
-        "data_as_of_utc": datetime.now(timezone.utc).isoformat(),
+        "data_as_of_utc": (latest.get("close_time") or latest["time"]) if latest else datetime.now(timezone.utc).isoformat(),
     }
 
 def _system_instruction() -> str:
