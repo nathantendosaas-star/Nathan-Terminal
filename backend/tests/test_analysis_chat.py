@@ -1,7 +1,40 @@
+import asyncio
 import unittest
+from unittest.mock import patch
 
-from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _normalize_symbol, _system_instruction
+from fastapi import HTTPException
 
+from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_twelve_data_safely, _market_context, _normalize_symbol, _system_instruction
+
+
+class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_timeout_is_returned_as_unavailable_context_not_raised(self):
+        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=asyncio.TimeoutError):
+            candles, warning = await _fetch_twelve_data_safely("AAPL", "1h", 72)
+        self.assertEqual(candles, [])
+        self.assertIn("timed out", warning)
+
+    async def test_market_context_survives_when_both_twelve_data_calls_fail(self):
+        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=HTTPException(status_code=504, detail="timeout")):
+            context = await _market_context("AAPL", "twelvedata", "1h")
+        self.assertFalse(context["market_data_available"])
+        self.assertIsNone(context["latest_available_price"])
+        self.assertEqual(len(context["market_data_warnings"]), 2)
+
+    async def test_daily_candles_are_used_when_intraday_times_out(self):
+        async def fake_candles(symbol, interval="1h", limit=100):
+            if interval == "1h":
+                raise HTTPException(status_code=504, detail="timeout")
+            return [
+                {"time": "2026-11-27T00:00:00+00:00", "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 1000.0},
+                {"time": "2026-11-28T00:00:00+00:00", "open": 101.0, "high": 104.0, "low": 100.0, "close": 103.0, "volume": 1200.0},
+            ]
+        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=fake_candles):
+            context = await _market_context("AAPL", "twelvedata", "1h")
+        self.assertTrue(context["market_data_available"])
+        self.assertEqual(context["latest_available_price"], 103.0)
+        self.assertEqual(context["latest_price_interval_used"], "1d fallback")
+        self.assertIsNone(context["technical_indicators"])
 
 class MarketChatTests(unittest.TestCase):
     def test_normalizes_provider_symbols(self):
