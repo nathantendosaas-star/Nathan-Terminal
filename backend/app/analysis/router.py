@@ -16,16 +16,22 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/analysis", tags=["AI analysis"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.6-flash")
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+DEFAULT_GEMINI_MODEL = "gemini-3.6-flash"
 
-def get_active_model() -> str:
-    selected = get_setting("gemini_model", "").strip() or os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip()
+
+def get_ai_analyst_model() -> str:
+    selected = get_setting("gemini_ai_analyst_model", DEFAULT_GEMINI_MODEL).strip()
     return selected if selected in GEMINI_MODELS else DEFAULT_GEMINI_MODEL
 
 
+def get_active_model() -> str:
+    """Backward-compatible alias; General Agent has its own model setting."""
+    return get_ai_analyst_model()
+
+
 class ModelSelection(BaseModel):
-    model: Literal["gemini-3.8-flash", "gemini-3.6-flash"]
+    model: Literal["gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
 
 class AnalysisRequest(BaseModel):
@@ -52,14 +58,14 @@ def build_analysis_prompt(symbol: str, interval: str, candles: list[dict], techn
 
 @router.get("/status")
 async def analysis_status() -> dict:
-    return {"provider": "Google Gemini API", "configured": bool(os.getenv("GEMINI_API_KEY", "").strip()), "model": get_active_model(), "models": list(GEMINI_MODELS)}
+    return {"provider": "Google Gemini API", "configured": bool(os.getenv("GEMINI_API_KEY", "").strip()), "model": get_ai_analyst_model(), "ai_analyst_model": get_ai_analyst_model(), "models": list(GEMINI_MODELS)}
 
 
 @router.put("/model")
 async def select_gemini_model(selection: ModelSelection) -> dict:
     if not os.getenv("GEMINI_API_KEY", "").strip():
         raise HTTPException(status_code=503, detail="Gemini is not configured. Set GEMINI_API_KEY on the backend.")
-    set_setting("gemini_model", selection.model)
+    set_setting("gemini_ai_analyst_model", selection.model)
     return {"model": selection.model, "saved": True}
 
 

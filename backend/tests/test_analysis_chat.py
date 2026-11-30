@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fallback_market_answer, _fetch_binance_safely, _fetch_twelve_data_safely, _fetch_market_series, _market_context, _normalize_symbol, _system_instruction, _twelve_data_symbol
+from app.analysis.chat_router import ChatMessage, DEFAULT_MARKET_CHAT_MODEL, GEMINI_GENERATION_CONFIG, GEMINI_MODELS as CHAT_GEMINI_MODELS, MarketChatRequest, _fallback_market_answer, _fetch_binance_safely, _fetch_twelve_data_safely, _fetch_market_series, _market_context, _normalize_symbol, _system_instruction, _twelve_data_symbol
 
 
 class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -118,7 +118,11 @@ class MarketChatTests(unittest.TestCase):
         self.assertEqual(request.history[0].role, "user")
         self.assertEqual(request.message, "What happened today?")
 
-    def test_gemini_38_generation_config_omits_unsupported_sampling_controls(self):
+    def test_chat_model_defaults_to_flash_lite_and_allowlist_is_restricted(self):
+        self.assertEqual(DEFAULT_MARKET_CHAT_MODEL, "gemini-3.5-flash-lite")
+        self.assertEqual(CHAT_GEMINI_MODELS, ("gemini-3.6-flash", "gemini-3.5-flash-lite"))
+
+    def test_gemini_generation_config_omits_unsupported_sampling_controls(self):
         self.assertEqual(GEMINI_GENERATION_CONFIG, {"maxOutputTokens": 1800})
         self.assertNotIn("temperature", GEMINI_GENERATION_CONFIG)
 
