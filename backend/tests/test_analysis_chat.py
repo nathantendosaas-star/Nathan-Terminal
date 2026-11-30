@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_binance_safely, _fetch_twelve_data_safely, _market_context, _normalize_symbol, _system_instruction
+from app.analysis.chat_router import ChatMessage, GEMINI_GENERATION_CONFIG, MarketChatRequest, _fetch_binance_safely, _fetch_twelve_data_safely, _fetch_market_series, _market_context, _normalize_symbol, _system_instruction, _twelve_data_symbol
 
 
 class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
@@ -16,7 +16,7 @@ class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("timed out", warning)
 
     async def test_market_context_survives_when_both_twelve_data_calls_fail(self):
-        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=HTTPException(status_code=504, detail="timeout")):
+        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=HTTPException(status_code=504, detail="timeout")), patch("app.analysis.chat_router.get_binance_candles", side_effect=HTTPException(status_code=503, detail="unavailable")), patch("app.analysis.chat_router.read_cache", return_value=([], None)), patch("app.analysis.chat_router._fetch_yahoo_daily", return_value=([], "Yahoo unavailable")):
             context = await _market_context("AAPL", "twelvedata", "1h")
         self.assertFalse(context["market_data_available"])
         self.assertIsNone(context["latest_available_price"])
@@ -30,7 +30,7 @@ class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
                 {"time": "2026-11-27T00:00:00+00:00", "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 1000.0},
                 {"time": "2026-11-28T00:00:00+00:00", "open": 101.0, "high": 104.0, "low": 100.0, "close": 103.0, "volume": 1200.0},
             ]
-        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=fake_candles):
+        with patch("app.analysis.chat_router.get_twelve_data_candles", side_effect=fake_candles), patch("app.analysis.chat_router.get_binance_candles", side_effect=HTTPException(status_code=503, detail="unavailable")), patch("app.analysis.chat_router.read_cache", return_value=([], None)):
             context = await _market_context("AAPL", "twelvedata", "1h")
         self.assertTrue(context["market_data_available"])
         self.assertEqual(context["latest_available_price"], 103.0)
@@ -56,6 +56,49 @@ class BinanceFallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(candles, [])
         self.assertIn("HTTP 503", warning)
         self.assertFalse(stale)
+
+
+class ProviderFailoverTests(unittest.IsolatedAsyncioTestCase):
+    async def test_binance_preference_falls_back_to_twelve_data_for_same_symbol(self):
+        candles = [{"time": "2026-11-30T10:00:00+00:00", "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 10.0}]
+        with patch("app.analysis.chat_router._fetch_binance_safely", return_value=([], "Binance unavailable", False)), patch(
+            "app.analysis.chat_router._fetch_twelve_data_safely", return_value=(candles, None)
+        ):
+            rows, source, stale, warnings = await _fetch_market_series("BTCUSDT", "1h", 72, "binance")
+        self.assertEqual(rows, candles)
+        self.assertEqual(source, "Twelve Data")
+        self.assertFalse(stale)
+        self.assertIn("Binance unavailable", warnings)
+
+    async def test_twelve_data_preference_falls_back_to_binance_for_same_symbol(self):
+        candles = [{"time": "2026-11-30T10:00:00+00:00", "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 10.0}]
+        with patch("app.analysis.chat_router._fetch_twelve_data_safely", return_value=([], "Twelve Data unavailable")), patch(
+            "app.analysis.chat_router._fetch_binance_safely", return_value=(candles, None, False)
+        ):
+            rows, source, stale, warnings = await _fetch_market_series("BTCUSDT", "1h", 72, "twelvedata")
+        self.assertEqual(rows, candles)
+        self.assertEqual(source, "Binance Spot")
+        self.assertFalse(stale)
+        self.assertIn("Twelve Data unavailable", warnings)
+
+    async def test_crypto_symbols_are_converted_for_twelve_data(self):
+        self.assertEqual(_twelve_data_symbol("BTCUSDT"), "BTC/USD")
+        self.assertEqual(_twelve_data_symbol("ETHUSD"), "ETH/USD")
+        self.assertEqual(_twelve_data_symbol("AAPL"), "AAPL")
+
+    async def test_yahoo_daily_fallback_is_used_when_both_market_apis_fail(self):
+        daily = [
+            {"time": "2026-11-29T00:00:00+00:00", "open": 100.0, "high": 102.0, "low": 99.0, "close": 101.0, "volume": 1000.0},
+            {"time": "2026-11-30T00:00:00+00:00", "open": 101.0, "high": 104.0, "low": 100.0, "close": 103.0, "volume": 1200.0},
+        ]
+        with patch("app.analysis.chat_router._fetch_market_series", return_value=([], "Unavailable", False, ["Providers down"])), patch(
+            "app.analysis.chat_router._fetch_yahoo_daily", return_value=(daily, None)
+        ):
+            context = await _market_context("BTCUSDT", "binance", "1h")
+        self.assertTrue(context["market_data_available"])
+        self.assertEqual(context["latest_available_price"], 103.0)
+        self.assertEqual(context["daily_provider"], "Yahoo Finance daily fallback")
+        self.assertIn("daily OHLC data", " ".join(context["market_data_warnings"]))
 
 
 class MarketChatTests(unittest.TestCase):
