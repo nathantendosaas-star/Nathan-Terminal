@@ -70,7 +70,7 @@ export default function MarketChat({ symbol, provider, interval }: Props) {
       </p>
       <div className="ai-context">
         <span>{symbol}</span><span>{provider === "binance" ? "Binance Spot" : "Twelve Data"}</span>
-        <span>{interval} context</span><span>ACTIVE MODEL · GEMINI</span>
+        <span>{interval} context</span><span>ACTIVE MODEL · {lastContext?.model || "SELECTED IN SETTINGS"}</span>
       </div>
       <div className="market-chat-transcript" aria-live="polite">
         {messages.length === 0 && (
