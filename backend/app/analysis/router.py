@@ -1,4 +1,5 @@
 """Gemini-powered market research endpoint. The API key remains server-side."""
+import logging
 import os
 from typing import Literal
 
@@ -10,6 +11,8 @@ from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.auth.router import get_setting, set_setting
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/analysis", tags=["AI analysis"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -77,7 +80,7 @@ async def analyze_market(request: AnalysisRequest) -> dict:
     prompt = build_analysis_prompt(symbol, request.interval, candles, technical, request.question.strip())
     model = get_active_model()
     url = f"{GEMINI_BASE_URL}/{model}:generateContent"
-    payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.25, "maxOutputTokens": 1800}}
+    payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 1800}}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
             response = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
@@ -86,11 +89,26 @@ async def analyze_market(request: AnalysisRequest) -> dict:
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Gemini analysis timed out. Try again.") from exc
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (401, 403):
-            raise HTTPException(status_code=502, detail="Gemini rejected the configured API key.") from exc
-        if exc.response.status_code == 429:
+        status_code = exc.response.status_code
+        try:
+            provider_error = exc.response.json().get("error", {})
+            provider_status = str(provider_error.get("status", ""))
+            provider_message = str(provider_error.get("message", ""))[:500]
+        except (ValueError, AttributeError):
+            provider_status, provider_message = "", ""
+        logger.error(
+            "Gemini chart analysis failed: model=%s http_status=%s provider_status=%s message=%s",
+            model, status_code, provider_status, provider_message,
+        )
+        if status_code in (401, 403):
+            raise HTTPException(status_code=502, detail="Gemini rejected the configured API key or this project is not allowed to use the model. Check the key's project and Gemini API access.") from exc
+        if status_code == 404:
+            raise HTTPException(status_code=502, detail=f"Gemini model '{model}' was not found or is not enabled for generateContent on this API key.") from exc
+        if status_code == 400:
+            raise HTTPException(status_code=502, detail=f"Gemini rejected the analysis request format: {provider_message or 'invalid request'}.") from exc
+        if status_code == 429:
             raise HTTPException(status_code=503, detail="Gemini rate limit or quota reached. Try again later.") from exc
-        raise HTTPException(status_code=502, detail="Gemini returned an upstream error.") from exc
+        raise HTTPException(status_code=502, detail=f"Gemini upstream request failed (HTTP {status_code}, {provider_status or 'provider error'}). Check backend logs for the provider message.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Unable to retrieve a valid Gemini response.") from exc
 
