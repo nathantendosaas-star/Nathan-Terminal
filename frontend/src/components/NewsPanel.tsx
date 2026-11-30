@@ -1,3 +1,4 @@
+import { authHeaders } from "../lib/auth";
 import { useEffect, useState } from "react";
 
 type NewsItem = { title: string; url: string | null; source: string; published_at: string | null; summary: string; event_category: string; market_relevance: string };
@@ -16,7 +17,7 @@ export default function NewsPanel({ symbol, compact = false, onOpen }: Props) {
     try {
       const params = new URLSearchParams({ symbol, category: selectedCategory, limit: compact ? "5" : "30" });
       if (search.trim()) params.set("q", search.trim());
-      const response = await fetch(`/api/v1/news?${params.toString()}`);
+      const response = await fetch(`/api/v1/news?${params.toString()}`, { headers: authHeaders() });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || "Instrument news unavailable.");
       setData(body);
