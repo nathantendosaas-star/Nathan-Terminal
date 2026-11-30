@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/analysis/chat", tags=["AI market chat"])
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 MAX_HISTORY_MESSAGES = 12
+GEMINI_GENERATION_CONFIG = {"maxOutputTokens": 1800}
 
 
 class ChatMessage(BaseModel):
@@ -142,7 +143,7 @@ async def market_chat(request: MarketChatRequest) -> dict:
     payload = {
         "systemInstruction": {"parts": [{"text": _system_instruction()}]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 1800},
+        "generationConfig": GEMINI_GENERATION_CONFIG,
     }
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
