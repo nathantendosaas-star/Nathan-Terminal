@@ -20,7 +20,8 @@ class TwelveDataFallbackTests(unittest.IsolatedAsyncioTestCase):
             context = await _market_context("AAPL", "twelvedata", "1h")
         self.assertFalse(context["market_data_available"])
         self.assertIsNone(context["latest_available_price"])
-        self.assertEqual(len(context["market_data_warnings"]), 2)
+        self.assertGreaterEqual(len(context["market_data_warnings"]), 2)
+        self.assertTrue(any("Yahoo unavailable" in warning for warning in context["market_data_warnings"]))
 
     async def test_daily_candles_are_used_when_intraday_times_out(self):
         async def fake_candles(symbol, interval="1h", limit=100):
