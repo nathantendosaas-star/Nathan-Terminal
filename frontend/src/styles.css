@@ -216,3 +216,6 @@
  .ai-mode-switch{grid-template-columns:1fr;gap:6px}
  .ai-mode-button{padding:12px}
 }
+
+.ai-mode-content{display:none;min-width:0}
+.ai-mode-content.active{display:block}
