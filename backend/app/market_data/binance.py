@@ -27,17 +27,33 @@ async def get_binance_candles(symbol: str, interval: str = "1h", limit: int = 10
         raise HTTPException(status_code=422, detail="Invalid symbol. Use a pair such as BTCUSDT.")
     if interval not in ALLOWED_INTERVALS:
         raise HTTPException(status_code=422, detail=f"Unsupported interval: {interval}.")
-    if not 1 <= limit <= 1000:
-        raise HTTPException(status_code=422, detail="Limit must be between 1 and 1000.")
+    if not 1 <= limit <= 10080:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 10080.")
 
     try:
+        payload = []
+        remaining = limit
+        end_time = None
         async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0)) as client:
-            response = await client.get(
-                BINANCE_KLINES_URL,
-                params={"symbol": normalized_symbol, "interval": interval, "limit": limit},
-            )
-            response.raise_for_status()
-            payload = response.json()
+            batches = []
+            while remaining > 0:
+                page_limit = min(1000, remaining)
+                params = {"symbol": normalized_symbol, "interval": interval, "limit": page_limit}
+                if end_time is not None:
+                    params["endTime"] = end_time
+                response = await client.get(BINANCE_KLINES_URL, params=params)
+                response.raise_for_status()
+                page = response.json()
+                if not isinstance(page, list):
+                    raise HTTPException(status_code=502, detail="Binance returned an unexpected candle payload.")
+                if not page:
+                    break
+                batches.insert(0, page)
+                remaining -= len(page)
+                if len(page) < page_limit:
+                    break
+                end_time = int(page[0][0]) - 1
+            payload = [row for batch in batches for row in batch]
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Binance market-data request timed out.") from exc
     except httpx.HTTPStatusError as exc:
@@ -46,7 +62,6 @@ async def get_binance_candles(symbol: str, interval: str = "1h", limit: int = 10
         raise HTTPException(status_code=502, detail="Binance market-data provider returned an error.") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Unable to retrieve valid data from Binance.") from exc
-
     if not isinstance(payload, list):
         raise HTTPException(status_code=502, detail="Binance returned an unexpected candle payload.")
 
