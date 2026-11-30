@@ -98,7 +98,7 @@ export default function MarketChat({ symbol, provider, interval }: Props) {
       {lastContext && (
         <div className="market-chat-data-meta">
           <span>Market data as of {new Date(lastContext.market_data_as_of).toLocaleString()}</span>
-          <span>{lastContext.news_available ? "RSS news included" : "RSS news unavailable / no matching stories"}</span>
+          <span>{lastContext.market_data_available === false ? "Market data unavailable · answer uses available news/context" : "Market candles included"}</span><span>{lastContext.news_available ? "RSS news included" : "RSS news unavailable / no matching stories"}</span>
           <span>Response {new Date(lastContext.generated_at).toLocaleTimeString()}</span>
         </div>
       )}
