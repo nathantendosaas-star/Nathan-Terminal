@@ -3,11 +3,14 @@
 Only public market data is requested; no API key or trading permission is needed.
 """
 from datetime import datetime, timezone
+import logging
 import re
 from typing import Any
 
 import httpx
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 BINANCE_KLINES_URLS = tuple(
     f"https://{host}/api/v3/klines"
@@ -36,18 +39,25 @@ async def _get_binance_page(client: httpx.AsyncClient, params: dict[str, Any]) -
             return payload
         except httpx.TimeoutException:
             timed_out += 1
+            logger.warning("Binance market-data edge timed out: host=%s", url.split("/")[2])
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             last_status = status
+            logger.warning("Binance market-data edge rejected request: host=%s status=%s", url.split("/")[2], status)
             if status == 400:
                 raise HTTPException(status_code=404, detail="Binance does not recognize this symbol or interval.") from exc
             # Binance can reject individual edges due to regional routing, edge
             # throttling, or temporary maintenance. Try another public edge.
             if status not in (403, 418, 429, 451) and status < 500:
                 raise HTTPException(status_code=502, detail=f"Binance rejected the market-data request (HTTP {status}).") from exc
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            logger.warning("Binance market-data edge network failure: host=%s error=%s", url.split("/")[2], type(exc).__name__)
             continue
 
+    logger.error(
+        "All Binance market-data edges failed: attempted=%s timeouts=%s last_http_status=%s",
+        len(BINANCE_KLINES_URLS), timed_out, last_status,
+    )
     if timed_out == len(BINANCE_KLINES_URLS):
         raise HTTPException(status_code=504, detail="All Binance market-data endpoints timed out.")
     if last_status in (418, 429):
