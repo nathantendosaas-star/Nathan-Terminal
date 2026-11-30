@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
+from app.market_data.cache import cache_is_fresh, ensure_cache_schema, prefetch_limit, read_cache, write_cache
 from app.forecasting.router import router as forecasting_router
 from app.forecasting.jobs_router import router as llm_forecast_jobs_router
 from app.analysis.router import router as analysis_router
@@ -44,6 +45,7 @@ async def initialize_postgresql_storage():
     from app.push.service import _connect as push_connect
     from app.auth.router import _connect as auth_connect
     from app.forecasting.repository import ForecastJobRepository
+    ensure_cache_schema()
     for initializer in (trading_connect, monitoring_connect, sessions_connect, thesis_connect, push_connect, auth_connect):
         with initializer():
             pass
@@ -110,20 +112,37 @@ async def market_candles(
     limit: int = Query(default=100, ge=1, le=500),
     provider: Literal["binance", "twelvedata"] = Query(default="binance"),
 ) -> dict:
-    if provider == "twelvedata":
-        candles = await get_twelve_data_candles(symbol, interval=interval, limit=limit)
-        source = "twelve_data"
-        normalized_symbol = symbol.strip().upper()
+    normalized_symbol = symbol.strip().upper() if provider == "twelvedata" else symbol.upper().replace("/", "").replace("-", "")
+    source = "twelve_data" if provider == "twelvedata" else "binance_spot"
+    cached, fetched_at = read_cache(provider, normalized_symbol, interval)
+    fresh = cache_is_fresh(fetched_at)
+    is_live = True
+    cache_status = "HIT" if fresh and len(cached) >= limit else "MISS"
+    if fresh and len(cached) >= limit:
+        all_candles = cached
     else:
-        candles = await get_binance_candles(symbol, interval=interval, limit=limit)
-        source = "binance_spot"
-        normalized_symbol = symbol.upper().replace("/", "").replace("-", "")
-
+        fetch_limit = prefetch_limit(interval, limit)
+        try:
+            if provider == "twelvedata":
+                incoming = await get_twelve_data_candles(symbol, interval=interval, limit=fetch_limit)
+            else:
+                incoming = await get_binance_candles(symbol, interval=interval, limit=fetch_limit)
+            all_candles = write_cache(provider, normalized_symbol, interval, incoming)
+            cache_status = "REFRESHED"
+        except HTTPException:
+            if not cached:
+                raise
+            all_candles = cached
+            is_live = False
+            cache_status = "STALE_FALLBACK"
+    candles = all_candles[-limit:]
     return {
         "symbol": normalized_symbol,
         "interval": interval,
         "source": source,
-        "is_live": True,
+        "is_live": is_live,
+        "cache_status": cache_status,
+        "cached_candle_count": len(all_candles),
         "count": len(candles),
         "candles": candles,
         "technical_analysis": calculate_technical_analysis(candles),
