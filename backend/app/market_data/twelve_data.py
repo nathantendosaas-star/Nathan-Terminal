@@ -73,8 +73,8 @@ async def get_twelve_data_candles(
         raise HTTPException(status_code=422, detail="Invalid symbol format.")
     if interval not in INTERVALS:
         raise HTTPException(status_code=422, detail=f"Unsupported Twelve Data interval: {interval}.")
-    if not 1 <= limit <= 1000:
-        raise HTTPException(status_code=422, detail="Limit must be between 1 and 1000.")
+    if not 1 <= limit <= 5000:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 5000.")
 
     api_key = os.getenv("TWELVE_DATA_API_KEY", "").strip()
     if not api_key:
