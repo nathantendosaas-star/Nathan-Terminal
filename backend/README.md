@@ -47,7 +47,11 @@ The application uses a private `app` schema rather than the browser-facing `publ
 
 For local development and tests, use a disposable PostgreSQL database. The CI workflow provisions PostgreSQL 17 and runs backend tests against it. SQLite is no longer a supported application storage backend.
 
-## Kronos-mini forecasting
+## Legacy Kronos-mini endpoint (not used by the product UI)
+
+The current Nathan Terminal forecast workspace uses the sequential Gemini pipeline described below. The historical Kronos-mini endpoint and optional runtime remain in the repository for compatibility, but are not used by the frontend and are not the active forecasting product path.
+
+## Kronos-mini forecasting (legacy)
 
 Kronos is an optional, lazily loaded forecasting runtime. The first forecast request loads the upstream model/tokenizer into memory; subsequent requests reuse the process-local predictor. CPU is selected by default, with CUDA used when available. Keep the model service on a worker with sufficient RAM; model weights are downloaded from Hugging Face on first load and cached by the Hugging Face client.
 
@@ -150,3 +154,8 @@ Use a password of at least 12 characters. Generate `AUTH_SECRET_KEY` independent
 - Set VAPID_SUBJECT to a valid mailto: or HTTPS contact identity. Push requires HTTPS in production (localhost is allowed for local development) and explicit browser permission.
 - Monitoring and thesis alerts are sent to subscribed devices. Expired provider endpoints (HTTP 404/410) are removed. Delivery is tracked per device; failed notifications can be retried up to five times. Existing in-app event history remains available.
 - Web Push is best-effort and depends on browser/OS notification settings, network availability, and provider delivery. It does not create a background market-data watcher.
+
+
+## Gemini Sequential Forecasting
+
+The frontend's forecast workspace submits bounded jobs to `POST /api/v1/forecasts/llm/jobs`, polls job status, and retrieves persisted validated steps. Render orchestrates the job and calls a private Vercel serverless function for one Gemini step at a time. The Gemini API key and service token remain server-side in Vercel; Render holds only the function URL and service token. Enable with `FORECAST_GEMINI_ENABLED=true` on Render only after the Vercel function has `FORECAST_GEMINI_API_KEY` and `FORECAST_GEMINI_SERVICE_TOKEN`, and Render has `FORECAST_GEMINI_FUNCTION_URL` and the matching service token. Keep the database/environment kill switch and daily budget caps enabled. Jobs are experimental, use closed historical candles, validate each generated step, and never change risk approval or execute trades.
