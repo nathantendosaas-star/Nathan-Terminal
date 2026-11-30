@@ -150,3 +150,13 @@
 
 @media(max-width:900px){.sidebar-backdrop{display:block;position:fixed;inset:0;background:#0009;border:0;z-index:4}.sidebar{z-index:5}.sidebar-closed .sidebar{transform:translateX(-110%)}.sidebar-open .sidebar{transform:translateX(0)}}
 @media(min-width:901px){.sidebar-backdrop{display:none!important}}
+
+
+/* TradingView Advanced Chart embed */
+.tradingview-chart{width:100%;height:100%;min-height:280px;overflow:hidden}
+.tradingview-widget-container{display:flex;flex-direction:column;width:100%;height:100%;min-height:0}
+.tradingview-widget-container__widget{flex:1 1 auto;width:100%;height:100%;min-height:0}
+.tradingview-widget-container__widget iframe{display:block;width:100%!important;height:100%!important;border:0}
+.tradingview-attribution{flex:0 0 14px;text-align:right;padding-right:8px;color:#748397;font:8px 'DM Mono';line-height:14px}
+.tradingview-attribution a{color:#8296aa;text-decoration:none}
+.tradingview-attribution a:hover{color:#65d6ac}
