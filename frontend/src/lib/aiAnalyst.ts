@@ -41,3 +41,36 @@ export async function selectGeminiModel(model: "gemini-3.8-flash" | "gemini-3.6-
   if (!response.ok) { const body=await response.json().catch(()=>null); throw new Error(body?.detail || `Unable to change Gemini model (${response.status}).`); }
   const result=await response.json() as {model:string}; return result.model;
 }
+
+
+export type MarketChatMessage = { role: "user" | "model"; content: string };
+export type MarketChatResponse = {
+  symbol: string;
+  provider: string;
+  model: string;
+  generated_at: string;
+  market_data_as_of: string;
+  news_fetched_at: string | null;
+  news_available: boolean;
+  answer: string;
+  disclaimer: string;
+};
+
+export async function sendMarketChatMessage(
+  symbol: string,
+  provider: "binance" | "twelvedata",
+  interval: string,
+  message: string,
+  history: MarketChatMessage[],
+): Promise<MarketChatResponse> {
+  const response = await fetch(`${API_BASE}/api/v1/analysis/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12) }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail || `Gemini market chat failed (${response.status}).`);
+  }
+  return response.json() as Promise<MarketChatResponse>;
+}

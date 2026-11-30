@@ -10,7 +10,8 @@ A cloud-hosted personal financial intelligence terminal with TradingView charts,
 - [x] TradingView Advanced Chart embed for interactive live charting
 - [ ] Persistent seven-day OHLCV cache by provider, symbol, and timeframe (implementation in progress)
 - [x] Gemini sequential forecasting pipeline (requires server-side configuration and explicit enablement)
-- [x] Optional Gemini AI research analyst
+- [x] Gemini chart analysis using selected-market OHLCV and calculated indicators
+- [x] Gemini general Market Chat with price history, technical context, and instrument-specific RSS news
 - [x] Deterministic risk validation and manual trade journal
 - [x] Instrument-specific Google News RSS event search (earnings, workforce, products, regulation, deals, leadership)
 - [x] Snapshot-driven trade monitoring with persisted, deduplicated stop-loss / take-profit alerts

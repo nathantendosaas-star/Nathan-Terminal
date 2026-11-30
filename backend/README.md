@@ -82,6 +82,22 @@ The optional AI Analyst uses Google's Gemini API from the backend. The API key i
 - Gemini is an external paid/quota-limited service depending on the user's Google AI plan. Requests may fail when the key, quota, or provider is unavailable.
 
 
+## Gemini General Market Chat
+
+The Market Chat workspace is a separate conversational mode from the structured chart-analysis endpoint and sequential forecasting workflow. It uses the selected instrument and provider to assemble context on demand:
+
+- Latest available OHLCV candle close and timestamp for the selected interval (clearly labeled as a candle close, not a tick quote).
+- Up to five daily OHLCV candles for recent day-by-day price movement and percentage comparisons.
+- Up to 72 selected-interval candles and deterministic technical indicators.
+- Up to 12 instrument-specific Google News RSS stories, including publisher, publication time, source URL, and heuristic event category when available.
+- Up to 12 prior chat turns for conversational follow-ups.
+
+- `POST /api/v1/analysis/chat` — accepts `symbol`, `provider`, `interval`, `message`, and bounded `history`; gathers provider/news context and sends it to the configured Gemini model.
+- The model is instructed not to invent quotes, sources, headlines, or price causes; it must distinguish reported events from possible market implications and state data limitations.
+- Market context is fetched per user message; this is not a background polling service. The Gemini API key remains backend-only.
+- News provider failures are reported to the model as unavailable context rather than silently fabricated. Market-data failures are returned as API errors.
+- Chat is research-only. It does not create sequential forecasts, produce broker orders, or change trade risk approval.
+
 ## Risk Engine and Manual Trade Desk
 
 The trade desk is deliberately manual-only. It does not connect to a broker, submit orders, or execute trades.
