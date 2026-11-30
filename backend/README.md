@@ -98,6 +98,10 @@ The Market Chat workspace is a separate conversational mode from the structured 
 - News provider failures are reported to the model as unavailable context rather than silently fabricated. Market-data failures are returned as API errors.
 - Chat is research-only. It does not create sequential forecasts, produce broker orders, or change trade risk approval.
 
+## Gemini General Market Chat
+
+The Market Chat workspace is a separate conversational Gemini endpoint. It fetches the selected instrument's provider candles and RSS news on demand, without requiring an active background market session. Requests pass through the same terminal password middleware as other protected API routes; the frontend sends the signed bearer token when present.
+
 ## Risk Engine and Manual Trade Desk
 
 The trade desk is deliberately manual-only. It does not connect to a broker, submit orders, or execute trades.
