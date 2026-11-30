@@ -12,7 +12,7 @@ A cloud-hosted personal financial intelligence terminal with TradingView charts,
 - [x] Gemini sequential forecasting pipeline (requires server-side configuration and explicit enablement)
 - [x] Optional Gemini AI research analyst
 - [x] Deterministic risk validation and manual trade journal
-- [x] Google News RSS aggregation and search
+- [x] Instrument-specific Google News RSS event search (earnings, workforce, products, regulation, deals, leadership)
 - [x] Snapshot-driven trade monitoring with persisted, deduplicated stop-loss / take-profit alerts
 - [x] PWA Web Push phone notifications with per-device subscription and retry tracking
 - [x] Gemini trade-thesis reassessment with evidence history and deduplicated alerts
