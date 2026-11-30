@@ -1,6 +1,6 @@
 # Nathan Terminal
 
-A personal financial intelligence and trading analysis terminal combining live market data, technical analysis, Kronos-mini forecasting, Gemini-assisted research, and a deterministic risk engine with a manual-only Trade Desk.
+A cloud-hosted personal financial intelligence terminal combining TradingView charts, provider-backed market data, Gemini sequential forecasting and research, and a deterministic risk engine with a manual-only Trade Desk.
 
 ## Current capabilities
 
@@ -8,7 +8,7 @@ A personal financial intelligence and trading analysis terminal combining live m
 - [x] Binance crypto and Twelve Data traditional-market OHLCV adapters
 - [x] RSI, MACD, EMA/SMA, ATR, swing support/resistance, and market-structure calculations
 - [x] Interactive candlestick chart, volume, market selector, and timeframe controls
-- [x] Optional Kronos-mini candle forecasting
+- [x] Experimental sequential Gemini candle forecasting (server-gated)
 - [x] Optional Gemini AI research analyst
 - [x] Deterministic risk validation and manual trade journal
 - [x] Google News RSS aggregation and search
@@ -106,7 +106,7 @@ The Thesis Review workspace reassesses open trade theses against fresh provider 
 - **Frontend:** React, TypeScript, Vite, lightweight-charts, Nginx
 - **Backend:** Python, FastAPI, Pydantic, httpx
 - **Market data:** Binance public REST API and Twelve Data
-- **Forecasting:** optional Kronos-mini
+- **Forecasting:** sequential Gemini forecasts through a private Vercel function
 - **AI research:** optional Gemini
 - **Trade desk:** deterministic risk engine and PostgreSQL journal
 
