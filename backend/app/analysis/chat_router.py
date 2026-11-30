@@ -64,14 +64,15 @@ async def _market_context(symbol: str, provider: str, interval: str) -> dict:
         "symbol": _normalize_symbol(symbol, provider),
         "requested_interval": interval,
         "latest_available_price": latest["close"],
-        "latest_price_timestamp_utc": latest["close_time"],
-        "latest_price_note": "This is the close of the latest returned OHLCV candle, not a guaranteed tick-by-tick quote.",
+        "latest_price_timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "latest_candle_open_time_utc": latest["time"],
+        "latest_price_note": "This is the latest value in the most recently retrieved OHLCV candle, not a guaranteed tick-by-tick quote. The current candle may still be forming.",
         "previous_interval_close": previous["close"] if previous else None,
         "change_from_previous_interval_percent": round((latest["close"] / previous["close"] - 1) * 100, 4) if previous and previous["close"] else None,
         "recent_daily_ohlcv": daily_rows,
         "technical_indicators": calculate_technical_analysis(intraday),
         "recent_intraday_candles": intraday[-12:],
-        "data_as_of_utc": latest["close_time"],
+        "data_as_of_utc": datetime.now(timezone.utc).isoformat(),
     }
 
 
