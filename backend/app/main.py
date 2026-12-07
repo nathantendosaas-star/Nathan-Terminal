@@ -47,11 +47,11 @@ async def initialize_postgresql_storage():
         with initializer():
             pass
 
-    initializers = (trading_connect, sessions_connect, thesis_connect, push_connect, auth_connect)
-    await asyncio.gather(
-        asyncio.to_thread(ensure_cache_schema),
-        *(asyncio.to_thread(initialize_connection, initializer) for initializer in initializers),
-    )
+    # These initializers share tables and foreign-key dependencies. Keep database
+    # DDL ordered; parallel CREATE TABLE calls can race inside PostgreSQL.
+    await asyncio.to_thread(ensure_cache_schema)
+    for initializer in (trading_connect, sessions_connect, thesis_connect, push_connect, auth_connect):
+        await asyncio.to_thread(initialize_connection, initializer)
     await asyncio.to_thread(initialize_connection, monitoring_connect)
 
 # Comma-separated origins support separate frontend domains in production.
