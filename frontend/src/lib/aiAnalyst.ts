@@ -13,6 +13,8 @@ export type GeminiAnalysisResponse = {
 };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+// Production AI endpoints are Vercel Functions on the same origin; only the wake-up check targets Render.
+const AI_API_BASE = import.meta.env.DEV ? API_BASE : "";
 export type GeminiModel = "gemini-3.6-flash" | "gemini-3.5-flash-lite";
 export type GeminiModelPreferences = { configured: boolean; ai_analyst_model: GeminiModel; market_chat_model: GeminiModel; models: GeminiModel[] };
 const MODEL_OPTIONS: GeminiModel[] = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
@@ -54,7 +56,7 @@ async function readError(response: Response, fallback: string): Promise<never> {
 }
 
 export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
-  const response = await fetch(`${API_BASE}/api/ai/status`, { headers: authHeaders(), cache: "no-store" });
+  const response = await fetch(`${AI_API_BASE}/api/ai/status`, { headers: authHeaders(), cache: "no-store" });
   if (!response.ok) await readError(response, "Gemini status unavailable");
   const status = await response.json() as { configured: boolean };
   return {
@@ -67,7 +69,7 @@ export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
 
 export async function requestGeminiAnalysis(symbol: string, interval: string, provider: "binance" | "twelvedata", question: string, model: GeminiModel = DEFAULT_ANALYST_MODEL): Promise<GeminiAnalysisResponse> {
   await waitForRenderReady();
-  const response = await fetch(`${API_BASE}/api/ai/analyst`, {
+  const response = await fetch(`${AI_API_BASE}/api/ai/analyst`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ symbol, interval, provider, question, model }),
@@ -105,7 +107,7 @@ export type MarketChatResponse = {
 
 export async function sendMarketChatMessage(symbol: string, provider: "binance" | "twelvedata", interval: string, message: string, history: MarketChatMessage[], model: GeminiModel = DEFAULT_CHAT_MODEL): Promise<MarketChatResponse> {
   await waitForRenderReady();
-  const response = await fetch(`${API_BASE}/api/ai/chat`, {
+  const response = await fetch(`${AI_API_BASE}/api/ai/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12), model }),
