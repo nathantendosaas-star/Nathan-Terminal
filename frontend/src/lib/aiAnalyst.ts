@@ -76,18 +76,16 @@ export async function requestGeminiAnalysis(symbol: string, interval: string, pr
   return response.json() as Promise<GeminiAnalysisResponse>;
 }
 
-async function saveModel(path: string, key: string, model: GeminiModel, label: string): Promise<GeminiModel> {
-  const response = await fetch(`${API_BASE}${path}`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ model }) });
-  if (!response.ok) await readError(response, `Unable to change ${label} model`);
-  try { localStorage.setItem(key, model); } catch { /* Model selection still applies for this request. */ }
+async function saveModel(key: string, model: GeminiModel): Promise<GeminiModel> {
+  try { localStorage.setItem(key, model); } catch { /* Selection still applies for this request. */ }
   return model;
 }
 
 export function selectGeminiModel(model: GeminiModel): Promise<GeminiModel> {
-  return saveModel("/api/v1/analysis/model", ANALYST_MODEL_KEY, model, "AI Analyst");
+  return saveModel(ANALYST_MODEL_KEY, model);
 }
 export function selectMarketChatModel(model: GeminiModel): Promise<GeminiModel> {
-  return saveModel("/api/v1/analysis/chat/model", CHAT_MODEL_KEY, model, "Market Chat");
+  return saveModel(CHAT_MODEL_KEY, model);
 }
 
 export type MarketChatMessage = { role: "user" | "model"; content: string };
