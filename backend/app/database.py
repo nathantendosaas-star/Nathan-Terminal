@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+from threading import Lock
 from typing import Any
 
 import psycopg
@@ -15,6 +16,7 @@ from psycopg.rows import tuple_row
 
 _SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _ID_TABLES = {"trades", "monitoring_events", "thesis_reassessments"}
+_SCHEMA_INIT_LOCK = Lock()
 
 
 class Row(dict):
@@ -115,7 +117,11 @@ def connect() -> Connection:
         raise RuntimeError("DATABASE_SCHEMA must be a simple PostgreSQL schema identifier.")
     raw = psycopg.connect(url, row_factory=tuple_row)
     try:
-        raw.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+        # Multiple startup initializers open independent connections concurrently.
+        # Serialize schema creation so PostgreSQL does not race on pg_namespace.
+        with _SCHEMA_INIT_LOCK:
+            raw.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+            raw.commit()
         raw.execute(f'SET search_path TO "{schema}", public')
         raw.commit()
     except Exception:
