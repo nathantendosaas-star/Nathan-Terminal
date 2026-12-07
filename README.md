@@ -8,7 +8,7 @@ A cloud-hosted personal financial intelligence terminal with TradingView charts,
 - [x] Binance crypto and Twelve Data traditional-market OHLCV adapters
 - [x] RSI, MACD, EMA/SMA, ATR, swing support/resistance, and market-structure calculations
 - [x] TradingView Advanced Chart embed for interactive live charting
-- [ ] Persistent seven-day OHLCV cache by provider, symbol, and timeframe (implementation in progress)
+- [x] Persistent seven-day OHLCV cache by provider, symbol, and timeframe (provider history caps apply)
 - [x] Gemini sequential forecasting pipeline (requires server-side configuration and explicit enablement)
 - [x] Gemini chart analysis using selected-market OHLCV and calculated indicators
 - [x] Gemini general Market Chat with price history, technical context, and instrument-specific RSS news
@@ -48,7 +48,7 @@ The app supports browser-based first-time password setup. Open the HTTPS site an
 
 ## Docker deployment
 
-The repository includes a Docker Compose deployment with a multi-stage frontend image, Nginx reverse proxy, FastAPI container, health checks, and a persistent Hugging Face cache volume and external Supabase PostgreSQL storage.
+The repository includes a Docker Compose deployment with a multi-stage frontend image, Nginx reverse proxy, FastAPI container, health checks, and a persistent PostgreSQL storage and external Supabase PostgreSQL storage.
 
 ```bash
 cp .env.example .env
@@ -57,7 +57,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open `http://localhost:8080` by default. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, secrets, backups, HTTPS, health checks, Kronos runtime requirements, and production security considerations.
+Open `http://localhost:8080` by default. See [DEPLOYMENT.md](DEPLOYMENT.md) for configuration, secrets, backups, HTTPS, health checks, production security considerations.
 
 ## Market data
 
@@ -74,13 +74,9 @@ GET /api/v1/markets/AAPL/candles?interval=1h&limit=100&provider=twelvedata
 GET /api/v1/markets/EUR%2FUSD/candles?interval=1h&limit=100&provider=twelvedata
 ```
 
-The API returns normalized UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. TradingView is used for the embedded chart display; its embedded widget is not treated as a supported candle-data API. Backend OHLCV remains the source for indicators, research and forecasts. Market-data caching is being introduced separately. Watchlist quotes and portfolio metrics are being migrated from placeholders to provider-backed and journal-derived values.
+The API returns normalized UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. TradingView is used for the embedded chart display; its embedded widget is not treated as a supported candle-data API. Backend OHLCV remains the source for indicators, research and forecasts. A persistent seven-day cache reduces repeated provider requests and retains recent history across restarts. Watchlist quotes and portfolio metrics are being migrated from placeholders to provider-backed and journal-derived values.
 
 ## Optional integrations
-
-### Kronos-mini
-
-The forecasting runtime is optional and intentionally excluded from the default Docker image because PyTorch and model weights are substantial. See [backend/README.md](backend/README.md#kronos-mini-forecasting) for the upstream source checkout, runtime dependencies, model configuration, and inference endpoint details.
 
 ### Gemini AI Analyst
 
