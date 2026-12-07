@@ -39,11 +39,14 @@ export default async function handler(req, res) {
       news: news.items,
       note: "Candles are OHLCV closes, not tick-by-tick live quotes. Do not claim unavailable context.",
     };
-    const contents = [
-      { role: "user", parts: [{ text: `You are Nathan Terminal's careful market research assistant. Use only the supplied market context and conversation. Do not invent live prices, events, news, fundamentals, or certainty. Clearly distinguish observed data from hypotheses. Do not give personalized financial advice or direct buy/sell orders. Explain uncertainty and cite relevant candle timestamps.\n\nMARKET CONTEXT:\n${JSON.stringify(context)}\n\nRespond helpfully and concisely to the user's market question.` }] },
-      ...history.slice(-12).filter((item) => item && ["user", "model"].includes(item.role) && typeof item.content === "string").map((item) => ({ role: item.role, parts: [{ text: item.content.slice(0, 4000) }] })),
-      { role: "user", parts: [{ text: message.trim() }] },
-    ];
+    const transcript = history.slice(-12)
+      .filter((item) => item && ["user", "model"].includes(item.role) && typeof item.content === "string")
+      .map((item) => `${item.role === "user" ? "USER" : "ASSISTANT"}: ${item.content.slice(0, 4000)}`)
+      .join("\\n");
+    const contents = [{
+      role: "user",
+      parts: [{ text: `You are Nathan Terminal's careful market research assistant. Use only the supplied market context and conversation. Do not invent live prices, events, news, fundamentals, or certainty. Clearly distinguish observed data from hypotheses. Do not give personalized financial advice or direct buy/sell orders. Explain uncertainty and cite relevant candle timestamps.\\n\\nMARKET CONTEXT:\\n${JSON.stringify(context)}\\n\\nRECENT CONVERSATION:\\n${transcript || "No earlier messages."}\\n\\nUSER'S CURRENT QUESTION:\\n${message.trim()}` }],
+    }];
     const activeModel = selectedModel(model, DEFAULT_CHAT_MODEL);
     const answer = await generateGemini(activeModel, contents);
     return json(res, 200, {
