@@ -1,3 +1,5 @@
+export const config = { maxDuration: 60 };
+
 import { json, selectedModel, wakeRender, getCandles, generateGemini, DEFAULT_ANALYST_MODEL } from "../_lib/gemini.js";
 
 function buildPrompt(symbol, interval, candles, technical, question) {
