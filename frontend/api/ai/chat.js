@@ -1,3 +1,5 @@
+export const config = { maxDuration: 60 };
+
 import { json, selectedModel, wakeRender, getCandles, generateGemini, RENDER_API_URL, DEFAULT_CHAT_MODEL } from "../_lib/gemini.js";
 
 async function getNews(symbol, authorization) {
