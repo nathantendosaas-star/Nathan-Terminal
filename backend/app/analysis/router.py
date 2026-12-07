@@ -75,7 +75,7 @@ async def analyze_market(request: AnalysisRequest) -> dict:
     if not api_key:
         raise HTTPException(status_code=503, detail="Gemini is not configured. Set GEMINI_API_KEY on the backend.")
     if request.provider == "twelvedata":
-        candles = await get_twelve_data_candles(request.symbol, interval=request.interval, limit=200)
+        candles = await get_twelve_data_candles(request.symbol, interval=request.interval, limit=60)
         source = "twelve_data"
         symbol = request.symbol.strip().upper()
     else:
@@ -88,7 +88,7 @@ async def analyze_market(request: AnalysisRequest) -> dict:
     url = f"{GEMINI_BASE_URL}/{model}:generateContent"
     payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 1800}}
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=5.0)) as client:
             response = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
             response.raise_for_status()
             data = response.json()

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import asyncio
 import os
 from typing import Literal
 
@@ -11,7 +12,6 @@ from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.market_data.cache import cache_is_fresh, ensure_cache_schema, prefetch_limit, read_cache, refresh_fetch_limit, write_cache
-from app.forecasting.jobs_router import router as llm_forecast_jobs_router
 from app.analysis.router import router as analysis_router
 from app.analysis.chat_router import router as analysis_chat_router
 from app.trading.router import router as trading_router
@@ -21,9 +21,9 @@ from app.thesis.router import router as thesis_router
 from app.sessions.router import router as sessions_router
 from app.auth.router import router as auth_router, token_is_valid, auth_is_configured
 from app.push.router import router as push_router
+from app.database import connect as database_connect
 
 app = FastAPI(title="Nathan Terminal API", version="0.4.0", description="Personal market intelligence and decision-support API.")
-app.include_router(llm_forecast_jobs_router)
 app.include_router(analysis_router)
 app.include_router(analysis_chat_router)
 app.include_router(trading_router)
@@ -43,12 +43,16 @@ async def initialize_postgresql_storage():
     from app.thesis.router import _connect as thesis_connect
     from app.push.service import _connect as push_connect
     from app.auth.router import _connect as auth_connect
-    from app.forecasting.repository import ForecastJobRepository
-    ensure_cache_schema()
-    for initializer in (trading_connect, monitoring_connect, sessions_connect, thesis_connect, push_connect, auth_connect):
+    def initialize_connection(initializer):
         with initializer():
             pass
-    ForecastJobRepository().ensure_schema()
+
+    # These initializers share tables and foreign-key dependencies. Keep database
+    # DDL ordered; parallel CREATE TABLE calls can race inside PostgreSQL.
+    await asyncio.to_thread(ensure_cache_schema)
+    for initializer in (trading_connect, sessions_connect, thesis_connect, push_connect, auth_connect):
+        await asyncio.to_thread(initialize_connection, initializer)
+    await asyncio.to_thread(initialize_connection, monitoring_connect)
 
 # Comma-separated origins support separate frontend domains in production.
 # Same-origin deployments through the included Nginx proxy do not need CORS.
@@ -91,16 +95,27 @@ async def health() -> ServiceStatus:
     return ServiceStatus(status="ok", service="nathan-terminal-api", version=app.version, timestamp=datetime.now(timezone.utc), market_data="binance_and_twelve_data")
 
 
+
+
+@app.get("/ready")
+async def readiness() -> dict[str, str]:
+    """Confirm the API process can reach PostgreSQL before activating a session."""
+    try:
+        with database_connect() as conn:
+            conn.execute("SELECT 1").fetchone()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database is not ready.") from exc
+    return {"status": "ready", "database": "connected"}
+
 @app.get("/api/v1/overview")
 async def overview() -> dict[str, str]:
     return {
         "mode": "research_only",
         "market_data": "binance_and_twelve_data",
-        "forecast_model": "gemini_sequential",
         "ai_analyst": "gemini_optional",
         "trade_desk": "manual_only",
         "session_max_duration_hours": "8",
-        "message": "Market data, server-gated sequential Gemini forecasts, Gemini analysis, and a manual-only trade desk are available; no broker execution is enabled.",
+        "message": "Market data, on-demand Gemini research, and a manual-only trade desk are available; no broker execution is enabled.",
     }
 
 

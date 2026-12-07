@@ -1,6 +1,6 @@
 # Nathan Terminal
 
-A cloud-hosted personal financial intelligence terminal with TradingView charts, cached provider OHLCV for quantitative analysis, Gemini-assisted research and forecasting, instrument-specific news, and a deterministic risk engine with a manual-only Trade Desk.
+A cloud-hosted personal financial intelligence terminal with TradingView charts, cached provider OHLCV for quantitative analysis, on-demand Gemini-assisted research, instrument-specific news, and a deterministic risk engine with a manual-only Trade Desk.
 
 ## Current capabilities
 
@@ -9,7 +9,6 @@ A cloud-hosted personal financial intelligence terminal with TradingView charts,
 - [x] RSI, MACD, EMA/SMA, ATR, swing support/resistance, and market-structure calculations
 - [x] TradingView Advanced Chart embed for interactive live charting
 - [x] Persistent seven-day OHLCV cache by provider, symbol, and timeframe (provider history caps apply)
-- [x] Gemini sequential forecasting pipeline (requires server-side configuration and explicit enablement)
 - [x] Gemini chart analysis using selected-market OHLCV and calculated indicators
 - [x] Gemini general Market Chat with price history, technical context, and instrument-specific RSS news
 - [x] Deterministic risk validation and manual trade journal
@@ -74,7 +73,7 @@ GET /api/v1/markets/AAPL/candles?interval=1h&limit=100&provider=twelvedata
 GET /api/v1/markets/EUR%2FUSD/candles?interval=1h&limit=100&provider=twelvedata
 ```
 
-The API returns normalized UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. TradingView is used for the embedded chart display; its embedded widget is not treated as a supported candle-data API. Backend OHLCV remains the source for indicators, research and forecasts. A persistent seven-day cache reduces repeated provider requests and retains recent history across restarts. Watchlist quotes and portfolio metrics are being migrated from placeholders to provider-backed and journal-derived values.
+The API returns normalized UTC OHLCV values and technical analysis. Provider failures are reported explicitly; synthetic fallback prices are not used. TradingView is used for the embedded chart display; its embedded widget is not treated as a supported candle-data API. Backend OHLCV remains the source for indicators and research. A persistent seven-day cache reduces repeated provider requests and retains recent history across restarts. Watchlist quotes and portfolio metrics are being migrated from placeholders to provider-backed and journal-derived values.
 
 ## Optional integrations
 
@@ -104,13 +103,12 @@ The Thesis Review workspace reassesses open trade theses against fresh provider 
 - **Frontend:** React, TypeScript, Vite, TradingView Advanced Chart embed, Nginx
 - **Backend:** Python, FastAPI, Pydantic, httpx
 - **Market data:** Binance public REST API and Twelve Data
-- **Forecasting:** sequential Gemini forecasts via private Vercel function
 - **AI research:** optional Gemini
 - **Trade desk:** deterministic risk engine and PostgreSQL journal
 
 ## Safety boundaries
 
-This is a research and decision-support tool, not an automated trading bot. The Trade Desk is manual-only: no broker connection, order placement, or automated execution. AI output is never risk approval; all trade plans must pass deterministic checks. Forecasts and AI outputs are estimates, not guarantees or personalized investment advice.
+This is a research and decision-support tool, not an automated trading bot. The Trade Desk is manual-only: no broker connection, order placement, or automated execution. AI output is never risk approval; all trade plans must pass deterministic checks. AI outputs are estimates, not guarantees or personalized investment advice.
 
 
 ## Session lifecycle

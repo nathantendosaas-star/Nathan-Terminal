@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI service for market data adapters, forecasting orchestration, AI analysis, deterministic risk checks, and manual trade journaling.
+FastAPI service for market data adapters, on-demand AI analysis, deterministic risk checks, and manual trade journaling.
 
 ## Run locally
 
@@ -63,7 +63,7 @@ The optional AI Analyst uses Google's Gemini API from the backend. The API key i
 
 ## Gemini General Market Chat
 
-The Market Chat workspace is a separate conversational mode from the structured chart-analysis endpoint and sequential forecasting workflow. It uses the selected instrument and provider to assemble context on demand:
+The Market Chat workspace is a separate conversational mode from the structured chart-analysis endpoint. It uses the selected instrument and provider to assemble context on demand:
 
 - Latest available OHLCV candle close and timestamp for the selected interval (clearly labeled as a candle close, not a tick quote).
 - Up to five daily OHLCV candles for recent day-by-day price movement and percentage comparisons.
@@ -101,7 +101,7 @@ The trade desk is deliberately manual-only. It does not connect to a broker, sub
 
 ## Gemini Trade Thesis Reassessment
 
-The Thesis Review workspace compares an open manual trade against its immutable original thesis and original Gemini analysis. On each user-requested reassessment the backend fetches up to 200 real candles from Binance or Twelve Data, recalculates technical indicators, and retrieves relevant Google News RSS headlines when enabled. Optional forecast context can be supplied by API clients; it is treated as uncertain evidence, not ground truth.
+The Thesis Review workspace compares an open manual trade against its immutable original thesis and original Gemini analysis. On each user-requested reassessment the backend fetches up to 200 real candles from Binance or Twelve Data, recalculates technical indicators, and retrieves relevant Google News RSS headlines when enabled. 
 
 - `POST /api/v1/thesis/trades/{trade_id}/reassess` — reassess an open trade. The first request must include `original_thesis` and `original_analysis`; both are saved as the immutable baseline. Subsequent requests reuse that baseline.
 - `GET /api/v1/thesis/trades/{trade_id}/history` — retrieve the baseline, reassessment history, evidence snapshots, and deduplicated alerts.
@@ -147,6 +147,3 @@ Use a password of at least 12 characters. Generate `AUTH_SECRET_KEY` independent
 - Web Push is best-effort and depends on browser/OS notification settings, network availability, and provider delivery. It does not create a background market-data watcher.
 
 
-## Gemini Sequential Forecasting
-
-The frontend forecast workspace submits bounded jobs to `POST /api/v1/forecasts/llm/jobs`, polls job status, and retrieves persisted validated steps. Render orchestrates the job and calls a private Vercel serverless function for one Gemini step at a time. The Gemini API key and service token remain server-side in Vercel; Render holds only the function URL and service token. Enable with `FORECAST_GEMINI_ENABLED=true` on Render only after the Vercel function has `FORECAST_GEMINI_API_KEY` and `FORECAST_GEMINI_SERVICE_TOKEN`, and Render has `FORECAST_GEMINI_FUNCTION_URL` and the matching service token. Keep the database/environment kill switch and daily budget caps enabled. Jobs are experimental, use closed historical candles, validate each generated step, and never change risk approval or execute trades.
