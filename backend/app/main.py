@@ -43,9 +43,16 @@ async def initialize_postgresql_storage():
     from app.thesis.router import _connect as thesis_connect
     from app.push.service import _connect as push_connect
     from app.auth.router import _connect as auth_connect
-    initializers = (ensure_cache_schema, trading_connect, sessions_connect, thesis_connect, push_connect, auth_connect)
-    await asyncio.gather(*(asyncio.to_thread(initializer) for initializer in initializers))
-    await asyncio.to_thread(monitoring_connect)
+    def initialize_connection(initializer):
+        with initializer():
+            pass
+
+    initializers = (trading_connect, sessions_connect, thesis_connect, push_connect, auth_connect)
+    await asyncio.gather(
+        asyncio.to_thread(ensure_cache_schema),
+        *(asyncio.to_thread(initialize_connection, initializer) for initializer in initializers),
+    )
+    await asyncio.to_thread(initialize_connection, monitoring_connect)
 
 # Comma-separated origins support separate frontend domains in production.
 # Same-origin deployments through the included Nginx proxy do not need CORS.
