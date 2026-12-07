@@ -1,9 +1,4 @@
 {
-  "functions": {
-    "api/forecast/step.js": {
-      "maxDuration": 60
-    }
-  },
   "rewrites": [
     {
       "source": "/api/v1/:path*",
@@ -12,6 +7,10 @@
     {
       "source": "/health",
       "destination": "https://nathan-terminal-api.onrender.com/health"
+    },
+    {
+      "source": "/ready",
+      "destination": "https://nathan-terminal-api.onrender.com/ready"
     }
   ]
 }

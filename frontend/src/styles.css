@@ -90,10 +90,6 @@
 .page-watchlist .dashboard-grid{display:block}
 .page-watchlist .chart-panel{display:none}
 .page-watchlist .watch-panel{display:block}
-.page-forecasts .metric-grid,.page-forecasts .dashboard-grid,.page-forecasts .technical-panel,.page-forecasts .ai-analyst-panel{display:none}
-.page-forecasts .bottom-grid{display:block}
-.page-forecasts .bottom-grid>.news-preview{display:none}
-.page-forecasts .forecast-workspace{display:block}
 .page-ai-analyst .metric-grid,.page-ai-analyst .dashboard-grid,.page-ai-analyst .technical-panel,.page-ai-analyst .bottom-grid{display:none}
 .page-ai-analyst .ai-analyst-panel{display:block}
 .page-overview .ai-analyst-panel{margin-top:16px}
