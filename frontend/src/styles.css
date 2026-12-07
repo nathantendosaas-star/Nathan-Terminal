@@ -193,3 +193,17 @@
  .market-chat-composer .primary-btn{width:100%}
  .market-chat-data-meta{flex-direction:column;align-items:flex-start}
 }
+
+
+.auth-actions{position:fixed;z-index:1000;right:12px;bottom:12px;display:flex;gap:7px}
+.auth-actions .auth-lock{position:static}
+.auth-change-backdrop{position:fixed;inset:0;z-index:1100;background:#05080dcc;display:grid;place-items:center;padding:16px;overflow-y:auto}
+.auth-change-card{width:min(100%,440px);max-height:calc(100vh - 32px);overflow-y:auto}
+.auth-change-card h1{font:600 25px 'Space Grotesk';margin:8px 0}
+.auth-change-card p{font-size:11px;line-height:1.6;color:#8e9dad;margin:0 0 17px}
+.auth-change-card label{display:block;color:#8291a3;font:9px 'DM Mono';letter-spacing:.1em;margin:12px 0 7px}
+.auth-change-card input{width:100%;background:#0a1017;border:1px solid #2a3948;border-radius:5px;color:#dce5ee;padding:11px;font:12px 'DM Sans';outline:none}
+.auth-change-card input:focus{border-color:#48c99e}
+.auth-change-card .auth-cancel{margin-top:8px;background:#111923;border-color:#344252;color:#aebdcb}
+.auth-toast{position:fixed;z-index:1050;right:12px;bottom:58px;max-width:min(420px,calc(100vw - 24px));padding:11px 14px;border:1px solid #315b49;background:#12241d;color:#8de0bf;border-radius:6px;font-size:11px}
+@media(max-width:600px){.auth-actions{right:8px;bottom:8px}.auth-actions .auth-lock{font-size:8px;padding:8px}.auth-toast{bottom:54px}}

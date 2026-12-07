@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 import os
 from typing import Literal
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -11,7 +11,6 @@ from app.market_data.binance import get_binance_candles
 from app.market_data.twelve_data import get_twelve_data_candles
 from app.market_data.technical import calculate_technical_analysis
 from app.market_data.cache import cache_is_fresh, ensure_cache_schema, prefetch_limit, read_cache, refresh_fetch_limit, write_cache
-from app.forecasting.router import router as forecasting_router
 from app.forecasting.jobs_router import router as llm_forecast_jobs_router
 from app.analysis.router import router as analysis_router
 from app.analysis.chat_router import router as analysis_chat_router
@@ -24,9 +23,7 @@ from app.auth.router import router as auth_router, token_is_valid, auth_is_confi
 from app.push.router import router as push_router
 
 app = FastAPI(title="Nathan Terminal API", version="0.4.0", description="Personal market intelligence and decision-support API.")
-# Register the more-specific LLM job routes before the catch-all /{symbol:path} Kronos route.
 app.include_router(llm_forecast_jobs_router)
-app.include_router(forecasting_router)
 app.include_router(analysis_router)
 app.include_router(analysis_chat_router)
 app.include_router(trading_router)

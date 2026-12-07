@@ -1,1 +1,1 @@
-"""Kronos forecasting integration."""
+"""Gemini sequential forecasting package."""
