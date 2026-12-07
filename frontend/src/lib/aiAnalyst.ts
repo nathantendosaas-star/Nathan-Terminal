@@ -1,4 +1,5 @@
 import { authHeaders } from "./auth";
+
 export type GeminiAnalysisResponse = {
   symbol: string;
   interval: string;
@@ -12,50 +13,82 @@ export type GeminiAnalysisResponse = {
 };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-
 export type GeminiModel = "gemini-3.6-flash" | "gemini-3.5-flash-lite";
 export type GeminiModelPreferences = { configured: boolean; ai_analyst_model: GeminiModel; market_chat_model: GeminiModel; models: GeminiModel[] };
+const MODEL_OPTIONS: GeminiModel[] = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const ANALYST_MODEL_KEY = "nathan-terminal.ai-analyst-model";
+const CHAT_MODEL_KEY = "nathan-terminal.market-chat-model";
+const DEFAULT_ANALYST_MODEL: GeminiModel = "gemini-3.6-flash";
+const DEFAULT_CHAT_MODEL: GeminiModel = "gemini-3.5-flash-lite";
 
-export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
-  const [analystResponse, chatResponse] = await Promise.all([
-    fetch(`${API_BASE}/api/v1/analysis/status`, { headers: authHeaders() }),
-    fetch(`${API_BASE}/api/v1/analysis/chat/status`, { headers: authHeaders() }),
-  ]);
-  if (!analystResponse.ok || !chatResponse.ok) throw new Error("Gemini model preferences unavailable.");
-  const [analyst, chat] = await Promise.all([analystResponse.json(), chatResponse.json()]);
-  return { configured: Boolean(analyst.configured && chat.configured), ai_analyst_model: analyst.ai_analyst_model || analyst.model, market_chat_model: chat.market_chat_model || chat.model, models: analyst.models };
+function storedModel(key: string, fallback: GeminiModel): GeminiModel {
+  try {
+    const value = localStorage.getItem(key);
+    return MODEL_OPTIONS.includes(value as GeminiModel) ? value as GeminiModel : fallback;
+  } catch { return fallback; }
 }
 
-export async function requestGeminiAnalysis(
-  symbol: string,
-  interval: string,
-  provider: "binance" | "twelvedata",
-  question: string,
-): Promise<GeminiAnalysisResponse> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis`, {
-    method: "POST",
-    headers: {"Content-Type":"application/json", ...authHeaders()},
-    body: JSON.stringify({symbol, interval, provider, question}),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail || `Gemini analysis failed (${response.status}).`);
+async function waitForRenderReady(): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  let lastError = "Render market-data service is starting.";
+  while (Date.now() < deadline) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 7000);
+    try {
+      const response = await fetch(`${API_BASE}/ready`, { headers: authHeaders(), cache: "no-store", signal: controller.signal });
+      if (response.ok) return;
+      lastError = response.status === 503 ? "Render is awake but its database is still starting." : `Render readiness check returned HTTP ${response.status}.`;
+    } catch {
+      lastError = "Waking the Render market-data service…";
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 2500));
   }
+  throw new Error(`${lastError} The market-data service did not become ready within 2 minutes. Please retry.`);
+}
+
+async function readError(response: Response, fallback: string): Promise<never> {
+  const body = await response.json().catch(() => null);
+  throw new Error(body?.detail || `${fallback} (${response.status}).`);
+}
+
+export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
+  const response = await fetch(`${API_BASE}/api/ai/status`, { headers: authHeaders(), cache: "no-store" });
+  if (!response.ok) await readError(response, "Gemini status unavailable");
+  const status = await response.json() as { configured: boolean };
+  return {
+    configured: Boolean(status.configured),
+    ai_analyst_model: storedModel(ANALYST_MODEL_KEY, DEFAULT_ANALYST_MODEL),
+    market_chat_model: storedModel(CHAT_MODEL_KEY, DEFAULT_CHAT_MODEL),
+    models: MODEL_OPTIONS,
+  };
+}
+
+export async function requestGeminiAnalysis(symbol: string, interval: string, provider: "binance" | "twelvedata", question: string, model: GeminiModel = DEFAULT_ANALYST_MODEL): Promise<GeminiAnalysisResponse> {
+  await waitForRenderReady();
+  const response = await fetch(`${API_BASE}/api/ai/analyst`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ symbol, interval, provider, question, model }),
+  });
+  if (!response.ok) await readError(response, "Gemini analysis failed");
   return response.json() as Promise<GeminiAnalysisResponse>;
 }
 
-export async function selectGeminiModel(model: GeminiModel): Promise<GeminiModel> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis/model`, {method:"PUT",headers:{"Content-Type":"application/json", ...authHeaders()},body:JSON.stringify({model})});
-  if (!response.ok) { const body=await response.json().catch(() => null); throw new Error(body?.detail || `Unable to change AI Analyst model (${response.status}).`); }
-  const result=await response.json() as {model:GeminiModel}; return result.model;
+async function saveModel(path: string, key: string, model: GeminiModel, label: string): Promise<GeminiModel> {
+  const response = await fetch(`${API_BASE}${path}`, { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ model }) });
+  if (!response.ok) await readError(response, `Unable to change ${label} model`);
+  try { localStorage.setItem(key, model); } catch { /* Model selection still applies for this request. */ }
+  return model;
 }
 
-export async function selectMarketChatModel(model: GeminiModel): Promise<GeminiModel> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis/chat/model`, {method:"PUT",headers:{"Content-Type":"application/json", ...authHeaders()},body:JSON.stringify({model})});
-  if (!response.ok) { const body=await response.json().catch(() => null); throw new Error(body?.detail || `Unable to change Market Chat model (${response.status}).`); }
-  const result=await response.json() as {model:GeminiModel}; return result.model;
+export function selectGeminiModel(model: GeminiModel): Promise<GeminiModel> {
+  return saveModel("/api/v1/analysis/model", ANALYST_MODEL_KEY, model, "AI Analyst");
 }
-
+export function selectMarketChatModel(model: GeminiModel): Promise<GeminiModel> {
+  return saveModel("/api/v1/analysis/chat/model", CHAT_MODEL_KEY, model, "Market Chat");
+}
 
 export type MarketChatMessage = { role: "user" | "model"; content: string };
 export type MarketChatResponse = {
@@ -72,21 +105,13 @@ export type MarketChatResponse = {
   disclaimer: string;
 };
 
-export async function sendMarketChatMessage(
-  symbol: string,
-  provider: "binance" | "twelvedata",
-  interval: string,
-  message: string,
-  history: MarketChatMessage[],
-): Promise<MarketChatResponse> {
-  const response = await fetch(`${API_BASE}/api/v1/analysis/chat`, {
+export async function sendMarketChatMessage(symbol: string, provider: "binance" | "twelvedata", interval: string, message: string, history: MarketChatMessage[], model: GeminiModel = DEFAULT_CHAT_MODEL): Promise<MarketChatResponse> {
+  await waitForRenderReady();
+  const response = await fetch(`${API_BASE}/api/ai/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12) }),
+    body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12), model }),
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail || `Gemini market chat failed (${response.status}).`);
-  }
+  if (!response.ok) await readError(response, "Gemini market chat failed");
   return response.json() as Promise<MarketChatResponse>;
 }
