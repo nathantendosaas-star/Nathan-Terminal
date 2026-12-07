@@ -1,7 +1,7 @@
 """Deterministic numerical context encoder for the Gemini forecasting path.
 
-This is not the learned Kronos BSQ tokenizer. It consumes validated,
-closed canonical candles and emits versioned, reproducible numerical features.
+It consumes validated, closed canonical candles and emits versioned,
+reproducible numerical features without relying on a learned tokenizer.
 """
 from __future__ import annotations
 
