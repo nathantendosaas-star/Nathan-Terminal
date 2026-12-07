@@ -47,27 +47,6 @@ The application uses a private `app` schema rather than the browser-facing `publ
 
 For local development and tests, use a disposable PostgreSQL database. The CI workflow provisions PostgreSQL 17 and runs backend tests against it. SQLite is no longer a supported application storage backend.
 
-## Kronos-mini forecasting
-
-Kronos is an optional, lazily loaded forecasting runtime. The first forecast request loads the upstream model/tokenizer into memory; subsequent requests reuse the process-local predictor. CPU is selected by default, with CUDA used when available. Keep the model service on a worker with sufficient RAM; model weights are downloaded from Hugging Face on first load and cached by the Hugging Face client.
-
-Install the upstream source and runtime dependencies from the `backend` directory:
-
-```bash
-git clone --depth 1 https://github.com/shiyu-coder/Kronos.git vendor/Kronos
-pip install -r requirements-kronos.txt
-```
-
-The default source path is `backend/vendor/Kronos`. Set `KRONOS_SOURCE_PATH` if you clone it elsewhere. The default model pair is `NeoQuasar/Kronos-mini` and `NeoQuasar/Kronos-Tokenizer-2k`. The model can be configured with `KRONOS_MODEL_ID`, `KRONOS_TOKENIZER_ID`, `KRONOS_MAX_CONTEXT`, and `KRONOS_PRED_LEN`.
-
-- `GET /api/v1/forecasts/status` — model load status and last load error.
-- `GET /api/v1/forecasts/{symbol}?provider=binance&interval=1h&limit=200&pred_len=24` — fetches real OHLCV data and returns observed candles separately from model-generated forecast candles.
-- Supported provider values: `binance` and `twelvedata`; supported forecast intervals: 1m, 5m, 15m, 30m, 1h, 2h, 4h, 1d, 1w, and 1M.
-- Minimum history: 32 candles. Forecast horizon: 1–48 candles. The API caps model context at the configured context length.
-- The response includes inference duration and process peak resident memory where the platform exposes it. These are runtime observations, not benchmark guarantees.
-
-The model is loaded only on demand. If the upstream source or model weights are unavailable, the API returns an explicit 503 error; it never substitutes synthetic forecasts. Kronos forecasts are probabilistic estimates for research, not trading signals or investment advice.
-
 ## Gemini AI Analyst
 
 The optional AI Analyst uses Google's Gemini API from the backend. The API key is never sent to the browser.
@@ -122,7 +101,7 @@ The trade desk is deliberately manual-only. It does not connect to a broker, sub
 
 ## Gemini Trade Thesis Reassessment
 
-The Thesis Review workspace compares an open manual trade against its immutable original thesis and original Gemini analysis. On each user-requested reassessment the backend fetches up to 200 real candles from Binance or Twelve Data, recalculates technical indicators, and retrieves relevant Google News RSS headlines when enabled. An optional Kronos forecast context can be supplied by API clients; it is treated as uncertain evidence, not ground truth.
+The Thesis Review workspace compares an open manual trade against its immutable original thesis and original Gemini analysis. On each user-requested reassessment the backend fetches up to 200 real candles from Binance or Twelve Data, recalculates technical indicators, and retrieves relevant Google News RSS headlines when enabled. Optional forecast context can be supplied by API clients; it is treated as uncertain evidence, not ground truth.
 
 - `POST /api/v1/thesis/trades/{trade_id}/reassess` — reassess an open trade. The first request must include `original_thesis` and `original_analysis`; both are saved as the immutable baseline. Subsequent requests reuse that baseline.
 - `GET /api/v1/thesis/trades/{trade_id}/history` — retrieve the baseline, reassessment history, evidence snapshots, and deduplicated alerts.

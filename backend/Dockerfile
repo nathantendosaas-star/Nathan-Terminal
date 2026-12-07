@@ -2,11 +2,10 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    HF_HOME=/models/huggingface
+    PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
-RUN useradd --create-home --uid 10001 appuser && mkdir -p /models/huggingface && chown -R appuser:appuser /app /models
+RUN useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app

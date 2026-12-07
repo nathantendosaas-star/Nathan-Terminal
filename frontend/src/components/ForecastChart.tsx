@@ -4,7 +4,7 @@ import type { ForecastCandle } from "../lib/marketData";
 
 type Props = { historical: ForecastCandle[]; predicted: ForecastCandle[] };
 
-export default function KronosForecastChart({ historical, predicted }: Props) {
+export default function ForecastChart({ historical, predicted }: Props) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = host.current;
@@ -41,5 +41,5 @@ export default function KronosForecastChart({ historical, predicted }: Props) {
     observer.observe(element);
     return () => { observer.disconnect(); chart.remove(); };
   }, [historical, predicted]);
-  return <div ref={host} className="market-chart" aria-label="Historical and Kronos predicted candlestick series" />;
+  return <div ref={host} className="market-chart" aria-label="Historical and predicted candlestick series" />;
 }

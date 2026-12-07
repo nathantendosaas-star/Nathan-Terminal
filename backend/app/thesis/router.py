@@ -111,7 +111,7 @@ def _prompt(trade: dict, thesis: dict, candles: list[dict], technical: dict, new
         f"Original thesis: {thesis['original_thesis']}\nOriginal analysis: {thesis['original_analysis']}\n"
         f"Fresh OHLCV ({len(compact)} latest candles): {json.dumps(compact)}\n"
         f"Calculated indicators: {json.dumps(technical)}\nNews evidence: {json.dumps(news)}\n"
-        f"Optional Kronos forecast context (not ground truth): {json.dumps(forecast) if forecast else 'Not supplied'}"
+        f"Optional forecast context (not ground truth): {json.dumps(forecast) if forecast else 'Not supplied'}"
     )
 
 

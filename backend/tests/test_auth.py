@@ -20,6 +20,21 @@ class PasswordAuthTests(unittest.TestCase):
         self.assertEqual(login.status_code,200); token=login.json()["access_token"]
         self.assertEqual(self.client.get("/api/v1/overview",headers={"Authorization":"Bearer "+token}).status_code,200)
         self.assertTrue(self.client.get("/api/v1/auth/status",headers={"Authorization":"Bearer "+token}).json()["authenticated"])
+
+    def test_authenticated_password_change_revokes_existing_sessions(self):
+        from app.auth.router import set_setting, issue_token
+        with patch.dict(os.environ, {"APP_PASSWORD_HASH":"", "AUTH_SECRET_KEY":"test-secret-key-that-is-at-least-32-chars", "DATABASE_SCHEMA":self.schema}):
+            set_setting("auth_password_hash",hash_password("old-test-password-123"))
+            old_token=issue_token()
+            response=self.client.post("/api/v1/auth/change-password",headers={"Authorization":"Bearer "+old_token},json={"current_password":"old-test-password-123","new_password":"new-test-password-456"})
+            self.assertEqual(response.status_code,200)
+            new_token=response.json()["access_token"]
+            self.assertNotEqual(old_token,new_token)
+            self.assertEqual(self.client.get("/api/v1/overview",headers={"Authorization":"Bearer "+old_token}).status_code,401)
+            self.assertEqual(self.client.get("/api/v1/overview",headers={"Authorization":"Bearer "+new_token}).status_code,200)
+            self.assertEqual(self.client.post("/api/v1/auth/login",json={"password":"old-test-password-123"}).status_code,401)
+            self.assertEqual(self.client.post("/api/v1/auth/login",json={"password":"new-test-password-456"}).status_code,200)
+
     def test_wrong_password_is_rejected(self):
         self.assertEqual(self.client.post("/api/v1/auth/login",json={"password":"wrong-password"}).status_code,401)
     def test_tampered_token_is_rejected(self):

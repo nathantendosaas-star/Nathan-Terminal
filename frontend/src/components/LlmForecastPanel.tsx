@@ -14,7 +14,7 @@ import {
   type LlmForecastResult,
   type LlmForecastServiceStatus,
 } from "../lib/llmForecast";
-import KronosForecastChart from "./KronosForecastChart";
+import ForecastChart from "./ForecastChart";
 
 type Props = {
   symbol: string;
@@ -197,7 +197,7 @@ export default function LlmForecastPanel({
             </span>
           </div>
           <div className="chart-wrap">
-            <KronosForecastChart historical={historicalSeries} predicted={result.predicted_candles} />
+            <ForecastChart historical={historicalSeries} predicted={result.predicted_candles} />
           </div>
           <p className="analysis-disclaimer">{result.disclaimer}</p>
         </>

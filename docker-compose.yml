@@ -14,9 +14,6 @@ services:
       MONITORING_MAX_SNAPSHOT_AGE_SECONDS: ${MONITORING_MAX_SNAPSHOT_AGE_SECONDS:-300}
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_SCHEMA: ${DATABASE_SCHEMA:-app}
-      HF_HOME: /models/huggingface
-    volumes:
-      - model_cache:/models
     expose:
       - "8000"
     healthcheck:
@@ -43,6 +40,3 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
-
-volumes:
-  model_cache:
