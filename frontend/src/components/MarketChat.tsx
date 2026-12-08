@@ -47,7 +47,7 @@ export default function MarketChat({ symbol, provider, interval, model, modelSav
     setLoading(true);
     setError("");
     try {
-      const response = await sendMarketChatMessage(symbol, provider, interval, prompt, prior);
+      const response = await sendMarketChatMessage(symbol, provider, interval, prompt, prior, model);
       setLastContext(response);
       setMessages([...next, { role: "model", content: response.answer }]);
     } catch (err) {

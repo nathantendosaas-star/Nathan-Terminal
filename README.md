@@ -79,7 +79,7 @@ The API returns normalized UTC OHLCV values and technical analysis. Provider fai
 
 ### Gemini AI Analyst
 
-Set `GEMINI_API_KEY` on the backend to enable the optional research analyst. The key remains server-side. Provider quota, latency, and availability are external dependencies.
+Set `GEMINI_API_KEY` in the **Vercel project environment** (Production and Preview as needed) to enable AI Analyst and Market Chat. Keep it server-side; do not use a `VITE_` prefix. Gemini requests execute in Vercel serverless functions. Before either AI request, the browser wakes and waits for Render; Vercel then retrieves normalized OHLCV and technical indicators from the Render API before calling Gemini. Provider quota, latency, and availability remain external dependencies.
 
 ## News and monitoring
 
@@ -103,7 +103,7 @@ The Thesis Review workspace reassesses open trade theses against fresh provider 
 - **Frontend:** React, TypeScript, Vite, TradingView Advanced Chart embed, Nginx
 - **Backend:** Python, FastAPI, Pydantic, httpx
 - **Market data:** Binance public REST API and Twelve Data
-- **AI research:** optional Gemini
+- **AI research:** Gemini via Vercel serverless functions; Render remains the authenticated OHLCV and technical-data service
 - **Trade desk:** deterministic risk engine and PostgreSQL journal
 
 ## Safety boundaries
