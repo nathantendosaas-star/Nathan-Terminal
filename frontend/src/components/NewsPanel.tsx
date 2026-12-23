@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 type NewsItem = { title: string; url: string | null; source: string; published_at: string | null; summary: string; event_category: string; market_relevance: string };
 type NewsResponse = { provider: string; fetched_at: string; instrument: string | null; items: NewsItem[]; disclaimer: string };
 type Props = { symbol: string; compact?: boolean; onOpen?: () => void };
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 const CATEGORIES = ["all", "earnings", "workforce", "products", "regulation", "contracts", "leadership"];
 
 export default function NewsPanel({ symbol, compact = false, onOpen }: Props) {
@@ -17,7 +18,7 @@ export default function NewsPanel({ symbol, compact = false, onOpen }: Props) {
     try {
       const params = new URLSearchParams({ symbol, category: selectedCategory, limit: compact ? "5" : "30" });
       if (search.trim()) params.set("q", search.trim());
-      const response = await fetch(`/api/v1/news?${params.toString()}`, { headers: authHeaders() });
+      const response = await fetch(`${API_BASE}/api/v1/news?${params.toString()}`, { headers: authHeaders() });
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail || "Instrument news unavailable.");
       setData(body);

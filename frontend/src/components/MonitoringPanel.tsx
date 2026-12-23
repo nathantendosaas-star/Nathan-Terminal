@@ -90,7 +90,7 @@ export default function MonitoringPanel({ symbol, price, timestamp, source }: Pr
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/v1/monitoring/evaluate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ symbol, current_price: price, market_data_timestamp: timestamp, source }),
       });
       const body = await response.json();

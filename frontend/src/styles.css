@@ -203,3 +203,21 @@
 .auth-change-card .auth-cancel{margin-top:8px;background:#111923;border-color:#344252;color:#aebdcb}
 .auth-toast{position:fixed;z-index:1050;right:12px;bottom:58px;max-width:min(420px,calc(100vw - 24px));padding:11px 14px;border:1px solid #315b49;background:#12241d;color:#8de0bf;border-radius:6px;font-size:11px}
 @media(max-width:600px){.auth-actions{right:8px;bottom:8px}.auth-actions .auth-lock{font-size:8px;padding:8px}.auth-toast{bottom:54px}}
+
+/* Kronos 10-candle forecast chart & metrics */
+.kronos-metrics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}
+.kronos-metrics-grid>div{background:#0a1017;border:1px solid #202d39;border-radius:7px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.kronos-metrics-grid span{font:9px 'DM Mono';letter-spacing:.08em;color:#7e8fa3}
+.kronos-metrics-grid b{font:600 13px 'Space Grotesk';color:#dce6ef}
+.kronos-metrics-grid b.positive{color:#65d6ac}
+.kronos-metrics-grid b.negative{color:#ef6c6c}
+.kronos-news-note{font-size:11px;line-height:1.5;color:#b8c6d4;background:#0d151f;border:1px solid #233242;border-radius:7px;padding:9px 12px;margin-bottom:12px}
+.kronos-news-note b{font:600 10px 'DM Mono';color:#6ed5b0;margin-right:6px}
+.kronos-chart-wrap{background:#0a1017;border:1px solid #202d39;border-radius:8px;padding:10px;margin-bottom:14px}
+.kronos-chart-legend{display:flex;gap:16px;flex-wrap:wrap;font:10px 'DM Mono';color:#8ea0b3;margin-bottom:8px}
+.kronos-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.kronos-chart-legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+.kronos-chart-legend .dot-obs{background:#3ecf8e}
+.kronos-chart-legend .dot-pred{background:#f5a623}
+.kronos-chart-legend .dot-cone{border:1px dashed #60c6ff;background:transparent}
+.kronos-chart-canvas{width:100%;height:290px}

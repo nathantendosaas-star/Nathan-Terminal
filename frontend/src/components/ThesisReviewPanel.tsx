@@ -5,6 +5,8 @@ type Trade = { id: number; symbol: string; direction: string; entry_price: numbe
 type Review = { reassessment_id: number; status: string; assessment: string; changes: string[]; supporting_evidence: string[]; contradicting_evidence: string[]; missing_evidence: string[]; confidence: number; created_at: string; alert_created: boolean; disclaimer: string };
 type History = { original_thesis: { original_thesis: string; original_analysis: string } | null; reassessments: Array<{id:number;status:string;assessment:string;created_at:string}>; alerts: Array<{status:string;created_at:string}> };
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
 export default function ThesisReviewPanel() {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [tradeId, setTradeId] = useState("");
@@ -18,14 +20,14 @@ export default function ThesisReviewPanel() {
   const [busy, setBusy] = useState(false);
   const selected = trades.find(t => String(t.id) === tradeId);
   const loadTrades = async () => {
-    const response = await fetch("/api/v1/trading/trades?status=OPEN", { headers: authHeaders() });
+    const response = await fetch(`${API_BASE}/api/v1/trading/trades?status=OPEN`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Unable to load open trades.");
     const items: Trade[] = await response.json();
     setTrades(items);
     if (!tradeId && items.length) setTradeId(String(items[0].id));
   };
   const loadHistory = async (id: string) => {
-    const response = await fetch(`/api/v1/thesis/trades/${id}/history`, { headers: authHeaders() });
+    const response = await fetch(`${API_BASE}/api/v1/thesis/trades/${id}/history`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Unable to load thesis history.");
     const data: History = await response.json();
     setHistory(data);
@@ -43,7 +45,7 @@ export default function ThesisReviewPanel() {
     if (!tradeId) return;
     setBusy(true); setMessage(""); setReview(null);
     try {
-      const response = await fetch(`/api/v1/thesis/trades/${tradeId}/reassess`, {
+      const response = await fetch(`${API_BASE}/api/v1/thesis/trades/${tradeId}/reassess`, {
         method: "POST", headers: {"Content-Type":"application/json", ...authHeaders()},
         body: JSON.stringify({original_thesis: originalThesis || null, original_analysis: originalAnalysis || null, provider, interval, include_news: true}),
       });
