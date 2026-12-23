@@ -24,10 +24,13 @@ export default function ServiceStatusPanel({ aiAnalystModel, marketChatModel, ai
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
+    const geminiPath = import.meta.env.DEV ? "/api/v1/analysis/status" : "/api/ai/status";
     const results = await Promise.allSettled([
       readStatus("/health"),
       readStatus("/ready"),
-      readStatus("/api/v1/analysis/status"),
+      import.meta.env.DEV
+        ? readStatus(geminiPath)
+        : fetch(geminiPath, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
     ]);
     const [backend, database, gemini] = results;
     const next: Service[] = [

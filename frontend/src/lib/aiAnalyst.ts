@@ -1,5 +1,39 @@
 import { authHeaders } from "./auth";
 
+export type ForecastCandle = {
+  step: number;
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  p10: number;
+  p90: number;
+  delta_close_atr: number;
+};
+
+export type KronosForecast = {
+  tokenizer_version: string;
+  horizon: number;
+  regime: string;
+  up_probability: number;
+  expected_return_pct: number;
+  invalidation_price: number | null;
+  news_impact: string;
+  news_count: number;
+  validation_status: string;
+  candles: ForecastCandle[];
+};
+
+export type ObservedCandle = {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number;
+};
+
 export type GeminiAnalysisResponse = {
   symbol: string;
   interval: string;
@@ -9,12 +43,18 @@ export type GeminiAnalysisResponse = {
   candles_analyzed: number;
   technical_analysis: unknown;
   analysis: string;
+  observed_tail?: ObservedCandle[];
+  forecast?: KronosForecast;
   disclaimer: string;
 };
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-// Production AI endpoints are Vercel Functions on the same origin; only the wake-up check targets Render.
-const AI_API_BASE = import.meta.env.DEV ? API_BASE : "";
+// Production AI endpoints are Vercel Functions on the same origin; local Vite dev routes to FastAPI.
+const IS_DEV = import.meta.env.DEV;
+const STATUS_URL = IS_DEV ? `${API_BASE}/api/v1/analysis/status` : "/api/ai/status";
+const ANALYST_URL = IS_DEV ? `${API_BASE}/api/v1/analysis` : "/api/ai/analyst";
+const CHAT_URL = IS_DEV ? `${API_BASE}/api/v1/analysis/chat` : "/api/ai/chat";
+
 export type GeminiModel = "gemini-3.6-flash" | "gemini-3.5-flash-lite";
 export type GeminiModelPreferences = { configured: boolean; ai_analyst_model: GeminiModel; market_chat_model: GeminiModel; models: GeminiModel[] };
 const MODEL_OPTIONS: GeminiModel[] = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
@@ -56,7 +96,7 @@ async function readError(response: Response, fallback: string): Promise<never> {
 }
 
 export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
-  const response = await fetch(`${AI_API_BASE}/api/ai/status`, { headers: authHeaders(), cache: "no-store" });
+  const response = await fetch(STATUS_URL, { headers: authHeaders(), cache: "no-store" });
   if (!response.ok) await readError(response, "Gemini status unavailable");
   const status = await response.json() as { configured: boolean };
   return {
@@ -67,12 +107,19 @@ export async function fetchGeminiStatus(): Promise<GeminiModelPreferences> {
   };
 }
 
-export async function requestGeminiAnalysis(symbol: string, interval: string, provider: "binance" | "twelvedata", question: string, model: GeminiModel = DEFAULT_ANALYST_MODEL): Promise<GeminiAnalysisResponse> {
+export async function requestGeminiAnalysis(
+  symbol: string,
+  interval: string,
+  provider: "binance" | "twelvedata",
+  question: string,
+  model: GeminiModel = DEFAULT_ANALYST_MODEL,
+  horizon = 10,
+): Promise<GeminiAnalysisResponse> {
   await waitForRenderReady();
-  const response = await fetch(`${AI_API_BASE}/api/ai/analyst`, {
+  const response = await fetch(ANALYST_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ symbol, interval, provider, question, model }),
+    body: JSON.stringify({ symbol, interval, provider, question, model, horizon }),
   });
   if (!response.ok) await readError(response, "Gemini analysis failed");
   return response.json() as Promise<GeminiAnalysisResponse>;
@@ -107,7 +154,7 @@ export type MarketChatResponse = {
 
 export async function sendMarketChatMessage(symbol: string, provider: "binance" | "twelvedata", interval: string, message: string, history: MarketChatMessage[], model: GeminiModel = DEFAULT_CHAT_MODEL): Promise<MarketChatResponse> {
   await waitForRenderReady();
-  const response = await fetch(`${AI_API_BASE}/api/ai/chat`, {
+  const response = await fetch(CHAT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify({ symbol, provider, interval, message, history: history.slice(-12), model }),

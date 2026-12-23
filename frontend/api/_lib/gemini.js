@@ -39,17 +39,27 @@ export async function getCandles(symbol, interval, limit, provider, authorizatio
   return payload;
 }
 
-export async function generateGemini(model, contents, maxOutputTokens = 1800) {
+export async function generateGemini(model, contents, maxOutputTokens = 1800, options = {}) {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
     const error = new Error("Gemini is not configured on Vercel. Add GEMINI_API_KEY to the nathan-terminal Vercel project.");
     error.status = 503;
     throw error;
   }
+  const body = {
+    contents,
+    generationConfig: {
+      maxOutputTokens,
+      ...(options.generationConfig || {}),
+    },
+  };
+  if (options.systemInstruction) {
+    body.systemInstruction = { parts: [{ text: options.systemInstruction }] };
+  }
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({ contents, generationConfig: { maxOutputTokens } }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(50000),
   });
   const payload = await response.json().catch(() => ({}));
